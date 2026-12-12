@@ -1,0 +1,81 @@
+# Break Heaven — Architecture, Hardening & Feature Progress
+
+Tracking Round 1 milestones from [SPEC.md](SPEC.md) under [AGENTS.md](AGENTS.md) rules.
+
+---
+
+## Baseline Verification
+- **Test Regression Baseline:** No tests exist yet (`0` files in `/home/keil/Break_Heaven`, no `package.json` or test runner configured; `node -v` -> `v22.23.2`, `npm -v` -> `12.2.0`).
+- **Lint / Build Status:** Not configured (`0` source or config files on disk; `git -C /home/keil/Break_Heaven status -s` -> `fatal: not a git repository (or any of the parent directories): .git`).
+- **Prior Releases / Cycles:** None (greenfield repository; `git --version` -> `git version 2.53.0`).
+- **Active Roadmap (Round 1 — Foundation & Vertical Slice):** **0/6 COMPLETED** (`BH-01` `PLANNED`, `BH-02` `PLANNED`, `BH-03` `PLANNED`, `BH-04` `PLANNED`, `BH-05` `PLANNED`, `BH-06` `PLANNED`).
+
+---
+
+## Work Package Roadmap (from SPEC.md)
+
+| Priority | ID | Work Package | Findings | Status | Target Deliverables | Verification Target |
+| :---: | :---: | :--- | :---: | :---: | :--- | :--- |
+| **1** | **BH-01** | **Repo, Toolchain & Headless Core Scaffold (Effort: S)** | #1, #2, #3, #4 | `PLANNED` | `.gitignore`, `package.json`, `tsconfig.json`, `vite.config.ts`, `eslint.config.js`, `index.html`<br>`src/sim/loop.ts`, `src/sim/rng.ts`, `tests/sim/loop.test.ts` | `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`; branch `chore/BH-01-repo-toolchain-scaffold` |
+| **2** | **BH-02** | **Isometric Movement, Combat Loop & Mobile Touch Controls (Effort: M)** | #4, #5 | `PLANNED` | `src/sim/iso.ts`, `src/sim/combat.ts`, `src/render/stage.ts`<br>`src/ui/TouchControls.tsx`, `src/platform/input.ts`, `tests/sim/combat.test.ts` | `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` + desktop/mobile viewport 60fps check; branch `feat/BH-02-isometric-combat-touch` |
+| **3** | **BH-03** | **Cultivation Boon Engine (Seniors, Artifacts & Forbidden Techniques) (Effort: M)** | — | `PLANNED` | `src/sim/boons/engine.ts`, `src/sim/boons/types.ts`, `src/data/worlds/mortal-realm/boons.ts`<br>`src/ui/BoonSelectModal.tsx`, `tests/sim/boons.test.ts` | `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`; branch `feat/BH-03-cultivation-boon-engine` |
+| **4** | **BH-04** | **Chamber Run Loop, World-Limit Boss & World Ascension (Effort: M)** | — | `PLANNED` | `src/sim/state/types.ts`, `src/sim/world/run.ts`, `src/platform/storage.ts`<br>`src/data/worlds/mortal-realm/index.ts`, `src/data/worlds/azure-spirit-realm/index.ts`, `tests/sim/ascension.test.ts` | `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`; branch `feat/BH-04-world-boss-ascension` |
+| **5** | **BH-05** | **Reactive World Narrative & Dialogue Queue (Effort: S)** | — | `PLANNED` | `src/sim/narrative/queue.ts`, `src/data/worlds/mortal-realm/dialogue.ts`<br>`src/ui/DialogueOverlay.tsx`, `tests/sim/narrative.test.ts` | `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`; branch `feat/BH-05-reactive-narrative-queue` |
+| **6** | **BH-06** | **Mobile Browser Polish, PWA Packaging & Playtest Readiness (Effort: S)** | #4 | `PLANNED` | `public/manifest.webmanifest`, `src/platform/audio.ts`<br>`src/sim/combat.ts` (input buffer & auto-aim assist), `docs/mobile-playtest-checklist.md` | `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` + end-to-end vertical slice check; branch `feat/BH-06-mobile-pwa-polish` |
+
+---
+
+## Detailed Work Package Checklists
+
+### Work Package 1: BH-01 — Repo, Toolchain & Headless Core Scaffold
+- **Status:** [ ] **PLANNED** (Priority 1 • Effort: S • Branch: `chore/BH-01-repo-toolchain-scaffold`)
+- **Tasks**:
+  - [ ] Initialize git repository (`git init`) with Node/Vite `.gitignore` and baseline `main` commit
+  - [ ] Scaffold `package.json` (TypeScript, Vite, PixiJS v8, React, Vitest, ESLint) with `dev`, `build`, `typecheck`, `lint`, and `test` scripts
+  - [ ] Configure mobile-locked `index.html` viewport (`touch-action: none`, safe-area CSS vars) and base directory skeleton (`src/sim/`, `src/render/`, `src/ui/`, `src/data/`, `src/platform/`, `tests/`)
+  - [ ] Configure ESLint isolation rule forbidding `pixi.js`, `react`, `react-dom`, and browser globals inside `src/sim/**`
+  - [ ] Implement fixed 60 Hz simulation accumulator (`src/sim/loop.ts`) and injectable seeded RNG (`src/sim/rng.ts`) with Vitest unit tests passing
+
+### Work Package 2: BH-02 — Isometric Movement, Combat Loop & Mobile Touch Controls
+- **Status:** [ ] **PLANNED** (Priority 2 • Effort: M • Branch: `feat/BH-02-isometric-combat-touch`)
+- **Tasks**:
+  - [ ] Implement canonical 2:1 isometric coordinate projection (`src/sim/iso.ts`) and chamber boundary collision
+  - [ ] Implement player movement, melee combo, dash with i-frames, special technique, knockback, and enemy telegraph/hitbox AI in `src/sim/combat.ts`
+  - [ ] Build PixiJS v8 2D isometric chamber renderer (`src/render/stage.ts`) with Y-depth sorting, hit-flash, slash trails, and oriental placeholder visuals
+  - [ ] Build React mobile touch controls (`src/ui/TouchControls.tsx`: floating virtual thumbstick + Attack/Dash/Technique/Artifact buttons) with keyboard/mouse parity (`src/platform/input.ts`)
+  - [ ] Add deterministic combat/dash/i-frame unit tests in `tests/sim/combat.test.ts` and verify 60fps playability in desktop & mobile browser viewport
+
+### Work Package 3: BH-03 — Cultivation Boon Engine (Seniors, Artifacts & Forbidden Techniques)
+- **Status:** [ ] **PLANNED** (Priority 3 • Effort: M • Branch: `feat/BH-03-cultivation-boon-engine`)
+- **Tasks**:
+  - [ ] Implement event-driven boon & modifier pipeline (`onAttack`, `onDash`, `onHit`, `onKill`, `onCast`, `onTakeDamage`) with stat stacking and synergy tags in `src/sim/boons/`
+  - [ ] Support distinct boon archetypes: Senior Cultivator blessings, Ancient Spirit Artifacts, and Forbidden Techniques with drawback/backlash hooks (e.g., HP drain, qi deviation)
+  - [ ] Author initial starter set of Senior Cultivator, Artifact, and Forbidden Technique definitions plus at least 2 dual-synergy resonances
+  - [ ] Build chamber-clear reward selection and React boon-card overlay (`src/ui/BoonSelectModal.tsx`) showing rarity, tags, and forbidden drawbacks
+  - [ ] Add unit tests in `tests/sim/boons.test.ts` verifying hook ordering, synergy unlocks, and forbidden drawback triggers
+
+### Work Package 4: BH-04 — Chamber Run Loop, World-Limit Boss & World Ascension
+- **Status:** [ ] **PLANNED** (Priority 4 • Effort: M • Branch: `feat/BH-04-world-boss-ascension`)
+- **Tasks**:
+  - [ ] Implement 3-layer state model (`RunState`, `WorldState`, `DaoMetaState`) and versioned `localStorage` persistence adapter (`src/platform/storage.ts`)
+  - [ ] Package first World Pack (`src/data/worlds/mortal-realm/`) with chamber sequence, enemy waves, local reward pool, and multi-phase World-Limit Guardian Boss
+  - [ ] Implement death reset (wipe `RunState`, preserve `DaoMetaState` & world flags) and breakthrough/ascension transition upon defeating the World-Limit Boss
+  - [ ] Add second pluggable World Pack (`src/data/worlds/azure-spirit-realm/`) to prove multi-world travel works purely through data packs without engine rewrites
+  - [ ] Add unit tests in `tests/sim/ascension.test.ts` covering persistence round-trips, death reset invariants, and world-to-world ascension state transitions
+
+### Work Package 5: BH-05 — Reactive World Narrative & Dialogue Queue
+- **Status:** [ ] **PLANNED** (Priority 5 • Effort: S • Branch: `feat/BH-05-reactive-narrative-queue`)
+- **Tasks**:
+  - [ ] Implement condition-gated, priority-ordered dialogue selector (`src/sim/narrative/queue.ts`) with `once` flags evaluated against persistent run/world history
+  - [ ] Record narrative trigger facts (last killer, forbidden techniques equipped, boss attempts, realm ascensions) into `DaoMetaState` / `WorldState`
+  - [ ] Author initial reactive dialogue entries for Senior Cultivators, artifact spirits, and pre/post-boss encounters in `mortal-realm`
+  - [ ] Build *Hades*-style React portrait dialogue overlay (`src/ui/DialogueOverlay.tsx`) with tap-to-advance and mobile-readable typography
+  - [ ] Add unit tests in `tests/sim/narrative.test.ts` verifying priority ranking, condition matching, and once-only deduplication
+
+### Work Package 6: BH-06 — Mobile Browser Polish, PWA Packaging & Playtest Readiness
+- **Status:** [ ] **PLANNED** (Priority 6 • Effort: S • Branch: `feat/BH-06-mobile-pwa-polish`)
+- **Tasks**:
+  - [ ] Implement Web Audio unlock on first tap (`src/platform/audio.ts`) with placeholder combat/dash/breakthrough SFX hooks
+  - [ ] Add touch combat ergonomics: attack/dash input buffering and subtle auto-aim assist toward nearest in-range enemy for glass controls
+  - [ ] Add installable PWA manifest, viewport/safe-area polish, and Vite LAN-host preview script for zero-friction phone playtesting
+  - [ ] Verify end-to-end vertical slice (combat -> boons -> dialogue -> World-Limit Boss -> ascension to World 2) on desktop and mobile browser viewports, and document Capacitor next-step readiness
