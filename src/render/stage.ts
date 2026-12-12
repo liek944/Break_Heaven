@@ -190,10 +190,10 @@ function drawSlashes(gfx: Graphics, slashes: readonly SlashVfx[]): void {
   gfx.clear();
   for (const s of slashes) {
     const alpha = Math.max(0, Math.min(1, s.ttl / s.duration));
-    if (s.kind === 'technique' || s.kind === 'artifact') {
+    if (s.kind === 'technique' || s.kind === 'artifact' || s.kind === 'boon') {
       const expand = 1 - alpha * 0.35;
       const pts = buildIsoWedgePoints(s.x, s.y, s.radius * expand, 0, Math.PI * 2, 24);
-      const color = s.kind === 'technique' ? 0x59f0c8 : 0xf2c65a;
+      const color = s.kind === 'technique' ? 0x59f0c8 : s.kind === 'artifact' ? 0xf2c65a : 0xc77dff;
       gfx
         .poly(pts)
         .fill({ color, alpha: alpha * 0.22 })

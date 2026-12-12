@@ -1,3 +1,11 @@
+import { createBoonEngine } from './boons/engine';
+import type {
+  BoonDefinition,
+  BoonEffect,
+  BoonEngineSnapshot,
+  BoonRewardOffer,
+  SynergyDefinition,
+} from './boons/types';
 import {
   DEFAULT_CHAMBER_BOUNDS,
   clampToChamber,
@@ -9,7 +17,7 @@ import { createSeededRng, type Rng } from './rng';
 
 export type EnemyKind = 'disciple' | 'brute';
 export type EnemyAiState = 'chase' | 'telegraph' | 'attack' | 'recover';
-export type SlashKind = 'combo1' | 'combo2' | 'combo3' | 'technique' | 'artifact' | 'enemy';
+export type SlashKind = 'combo1' | 'combo2' | 'combo3' | 'technique' | 'artifact' | 'boon' | 'enemy';
 
 export interface CombatInput {
   moveX: number;
@@ -84,6 +92,8 @@ export interface CombatSnapshot {
   enemies: readonly EnemySnapshot[];
   slashes: readonly SlashVfx[];
   cameraShake: number;
+  boons: BoonEngineSnapshot;
+  pendingReward: BoonRewardOffer | null;
 }
 
 export interface CombatSimOptions {
@@ -91,12 +101,17 @@ export interface CombatSimOptions {
   rng?: Rng;
   bounds?: ChamberBounds;
   spawnInitialWave?: boolean;
+  boonPool?: readonly BoonDefinition[];
+  synergyPool?: readonly SynergyDefinition[];
+  rewardChoicesCount?: number;
 }
 
 export interface CombatSim {
   step(input: CombatInput, dt: number): void;
   reset(seed?: number): void;
   spawnEnemy(kind: EnemyKind, x: number, y: number): number;
+  chooseBoon(boonId: string): boolean;
+  equipBoon(boon: BoonDefinition): boolean;
   getSnapshot(): CombatSnapshot;
 }
 
@@ -146,6 +161,7 @@ interface InternalEnemy {
   hitArc: number;
   hitRadius: number;
   hitFlashTimer: number;
+  deadHandled: boolean;
 }
 
 const PLAYER_MAX_HP = 100;
@@ -276,6 +292,9 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
   const externalRng = options.rng;
   const bounds: ChamberBounds = { ...(options.bounds ?? DEFAULT_CHAMBER_BOUNDS) };
   const spawnInitialWave = options.spawnInitialWave ?? true;
+  const boonPool = options.boonPool ?? [];
+  const rewardChoicesCount = options.rewardChoicesCount ?? 3;
+  const boonEngine = createBoonEngine(options.synergyPool ?? []);
 
   let rng: Rng = externalRng ?? createSeededRng(initialSeed);
   let tick = 0;
@@ -286,6 +305,7 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
   let cameraShake = 0;
   let nextEnemyId = 1;
   let nextSlashId = 1;
+  let pendingReward: BoonRewardOffer | null = null;
 
   let player = {
     x: 0,
@@ -363,6 +383,7 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
       hitArc: stats.hitArc,
       hitRadius: stats.hitRadius,
       hitFlashTimer: 0,
+      deadHandled: false,
     });
     return id;
   }
@@ -391,6 +412,8 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
     } else {
       rng = externalRng ?? createSeededRng(initialSeed);
     }
+    boonEngine.reset();
+    pendingReward = null;
     tick = 0;
     time = 0;
     wave = 1;
@@ -432,33 +455,160 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
     }
   }
 
+  function applySelfDamage(
+    amount: number,
+    nonLethal: boolean,
+    qiDeviationDelta: number,
+    label: string,
+    sourceId: string,
+  ): void {
+    const raw = Math.max(0, amount);
+    if (raw <= 0 && qiDeviationDelta <= 0) return;
+    const minHp = nonLethal ? 1 : 0;
+    const applied = Math.max(0, Math.min(raw, player.hp - minHp));
+    player.hp = Math.max(minHp, player.hp - applied);
+    if (applied > 0) {
+      player.hitFlashTimer = HIT_FLASH_DURATION;
+    }
+    if (player.hp <= 0) {
+      player.alive = false;
+    }
+    boonEngine.recordBacklash(
+      { boonId: sourceId, label, selfDamage: applied, tick },
+      qiDeviationDelta,
+    );
+  }
+
+  function applyBoonEffects(effects: readonly BoonEffect[]): void {
+    for (const effect of effects) {
+      if (effect.kind === 'heal') {
+        if (player.alive && effect.amount > 0) {
+          player.hp = Math.min(player.maxHp, player.hp + effect.amount);
+        }
+      } else if (effect.kind === 'selfDamage') {
+        if (player.alive) {
+          applySelfDamage(
+            effect.amount,
+            effect.nonLethal,
+            effect.qiDeviationDelta,
+            effect.label,
+            effect.sourceId,
+          );
+        }
+      } else if (effect.kind === 'aoeBurst') {
+        const bx = effect.x ?? player.x;
+        const by = effect.y ?? player.y;
+        damageEnemiesInArea(
+          bx,
+          by,
+          effect.radius,
+          Math.PI * 2,
+          0,
+          effect.damage,
+          effect.knockback,
+          'boon',
+        );
+        addSlash('boon', bx, by, 0, effect.radius, Math.PI * 2, 0.24);
+      } else if (effect.kind === 'cooldownRefund') {
+        if (effect.dash) {
+          player.dashCooldown = Math.max(0, player.dashCooldown - effect.dash);
+        }
+        if (effect.technique) {
+          player.techniqueCooldown = Math.max(0, player.techniqueCooldown - effect.technique);
+        }
+        if (effect.artifact) {
+          player.artifactCooldown = Math.max(0, player.artifactCooldown - effect.artifact);
+        }
+      } else if (effect.kind === 'grantInvuln') {
+        player.invulnTimer = Math.max(player.invulnTimer, effect.duration);
+      }
+    }
+  }
+
   function damageEnemiesInArea(
+    originX: number,
+    originY: number,
     range: number,
     arc: number,
     facingAngle: number,
     damage: number,
     knockback: number,
+    source: 'attack' | 'technique' | 'artifact' | 'boon',
   ): number {
+    const stats = boonEngine.getStats();
     let hits = 0;
     for (const enemy of enemies) {
       if (enemy.hp <= 0) continue;
-      if (!isWithinCone(player.x, player.y, enemy.x, enemy.y, enemy.radius, facingAngle, range, arc)) {
+      if (!isWithinCone(originX, originY, enemy.x, enemy.y, enemy.radius, facingAngle, range, arc)) {
         continue;
       }
-      enemy.hp = Math.max(0, enemy.hp - damage);
+      let hitDamage = damage;
+      if (source !== 'boon' && stats.critChance > 0 && rng.next() < stats.critChance) {
+        hitDamage *= 1.5;
+      }
+      enemy.hp = Math.max(0, enemy.hp - hitDamage);
       enemy.hitFlashTimer = HIT_FLASH_DURATION;
-      const kbDir = normalizeVec(enemy.x - player.x, enemy.y - player.y, {
+      const kbDir = normalizeVec(enemy.x - originX, enemy.y - originY, {
         x: Math.cos(facingAngle),
         y: Math.sin(facingAngle),
       });
       enemy.kbVx += kbDir.x * knockback;
       enemy.kbVy += kbDir.y * knockback;
       hits += 1;
+
+      // Skip onHit for boon bursts so boon AoEs cannot recursively re-trigger onHit.
+      if (source !== 'boon') {
+        const hitRes = boonEngine.emit(
+          'onHit',
+          { enemyId: enemy.id, source, damage: hitDamage, x: enemy.x, y: enemy.y },
+          rng,
+        );
+        applyBoonEffects(hitRes.effects);
+      }
+
+      if (enemy.hp <= 0 && !enemy.deadHandled) {
+        enemy.deadHandled = true;
+        kills += 1;
+        const killRes = boonEngine.emit(
+          'onKill',
+          { enemyId: enemy.id, x: enemy.x, y: enemy.y, totalKills: kills },
+          rng,
+        );
+        applyBoonEffects(killRes.effects);
+      }
     }
     return hits;
   }
 
+  function equipBoon(boon: BoonDefinition): boolean {
+    const prevMaxHp = player.maxHp;
+    boonEngine.equip(boon);
+    const stats = boonEngine.getStats();
+    const nextMaxHp = Math.max(1, PLAYER_MAX_HP + stats.maxHpFlat);
+    player.maxHp = nextMaxHp;
+    if (nextMaxHp > prevMaxHp) {
+      player.hp = Math.min(nextMaxHp, player.hp + (nextMaxHp - prevMaxHp));
+    } else {
+      player.hp = Math.min(nextMaxHp, player.hp);
+    }
+    return true;
+  }
+
+  function chooseBoon(boonId: string): boolean {
+    if (!pendingReward) return false;
+    const match = pendingReward.choices.find((c) => c.id === boonId);
+    if (!match) return false;
+    const def = boonPool.find((b) => b.id === boonId);
+    if (!def) return false;
+    equipBoon(def);
+    pendingReward = null;
+    wave += 1;
+    spawnWave(wave);
+    return true;
+  }
+
   function stepPlayerActions(input: CombatInput, worldMove: Vec2): void {
+    const stats = boonEngine.getStats();
     const moveMag = Math.hypot(worldMove.x, worldMove.y);
 
     if (input.aimX !== undefined && input.aimY !== undefined) {
@@ -480,41 +630,122 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
       player.facingX = dashDir.x;
       player.facingY = dashDir.y;
       player.dashTimer = DASH_DURATION;
-      player.dashCooldown = DASH_COOLDOWN;
-      player.invulnTimer = Math.max(player.invulnTimer, DASH_IFRAMES);
+      player.dashCooldown = DASH_COOLDOWN * Math.max(0.2, 1 - stats.dashCooldownPct);
+
+      const dashRes = boonEngine.emit(
+        'onDash',
+        {
+          x: player.x,
+          y: player.y,
+          dirX: dashDir.x,
+          dirY: dashDir.y,
+          invulnDuration: DASH_IFRAMES,
+        },
+        rng,
+      );
+      player.invulnTimer = Math.max(player.invulnTimer, dashRes.event.invulnDuration);
+      applyBoonEffects(dashRes.effects);
     }
 
     const facingAngle = Math.atan2(player.facingY, player.facingX);
 
-    if (input.attack && player.attackCooldown <= 0 && player.dashTimer <= 0) {
+    if (input.attack && player.attackCooldown <= 0 && player.dashTimer <= 0 && player.alive) {
       const nextIdx = player.comboWindowTimer > 0 && player.comboStep < 3 ? player.comboStep : 0;
       const spec = COMBO_SPECS[nextIdx]!;
       player.comboStep = nextIdx + 1;
-      player.attackCooldown = spec.cooldown;
+      player.attackCooldown = spec.cooldown / Math.max(0.25, 1 + stats.attackSpeedPct);
       player.comboWindowTimer = spec.window;
       player.kbVx += player.facingX * spec.lunge;
       player.kbVy += player.facingY * spec.lunge;
 
-      const hits = damageEnemiesInArea(spec.range, spec.arc, facingAngle, spec.damage, spec.knockback);
-      addSlash(spec.kind, player.x, player.y, facingAngle, spec.range, spec.arc, 0.16);
+      const baseDamage = spec.damage * Math.max(0.1, 1 + stats.damagePct);
+      const baseRange = spec.range * Math.max(0.25, 1 + stats.rangePct);
+      const atkRes = boonEngine.emit(
+        'onAttack',
+        {
+          comboStep: player.comboStep,
+          baseDamage,
+          damage: baseDamage,
+          range: baseRange,
+        },
+        rng,
+      );
+      applyBoonEffects(atkRes.effects);
+
+      const hits = damageEnemiesInArea(
+        player.x,
+        player.y,
+        atkRes.event.range,
+        spec.arc,
+        facingAngle,
+        atkRes.event.damage,
+        spec.knockback,
+        'attack',
+      );
+      addSlash(spec.kind, player.x, player.y, facingAngle, atkRes.event.range, spec.arc, 0.16);
       if (hits > 0) {
         cameraShake = Math.min(0.6, cameraShake + spec.shake);
       }
     }
 
-    if (input.technique && player.techniqueCooldown <= 0) {
-      player.techniqueCooldown = TECHNIQUE_COOLDOWN;
-      damageEnemiesInArea(TECHNIQUE_RADIUS, Math.PI * 2, facingAngle, TECHNIQUE_DAMAGE, TECHNIQUE_KNOCKBACK);
-      addSlash('technique', player.x, player.y, 0, TECHNIQUE_RADIUS, Math.PI * 2, 0.28);
+    if (input.technique && player.techniqueCooldown <= 0 && player.alive) {
+      player.techniqueCooldown = TECHNIQUE_COOLDOWN * Math.max(0.2, 1 - stats.techniqueCooldownPct);
+      const baseDamage = TECHNIQUE_DAMAGE * Math.max(0.1, 1 + stats.damagePct);
+      const baseRadius = TECHNIQUE_RADIUS * Math.max(0.25, 1 + stats.rangePct);
+      const castRes = boonEngine.emit(
+        'onCast',
+        {
+          castKind: 'technique',
+          baseDamage,
+          damage: baseDamage,
+          radius: baseRadius,
+        },
+        rng,
+      );
+      applyBoonEffects(castRes.effects);
+
+      damageEnemiesInArea(
+        player.x,
+        player.y,
+        castRes.event.radius,
+        Math.PI * 2,
+        facingAngle,
+        castRes.event.damage,
+        TECHNIQUE_KNOCKBACK,
+        'technique',
+      );
+      addSlash('technique', player.x, player.y, 0, castRes.event.radius, Math.PI * 2, 0.28);
       cameraShake = Math.min(0.6, cameraShake + 0.28);
     }
 
-    if (input.artifact && player.artifactCooldown <= 0) {
-      // shortcut: placeholder talisman guard pulse until BH-03 boon engine wires real artifacts
-      player.artifactCooldown = ARTIFACT_COOLDOWN;
+    if (input.artifact && player.artifactCooldown <= 0 && player.alive) {
+      player.artifactCooldown = ARTIFACT_COOLDOWN * Math.max(0.2, 1 - stats.artifactCooldownPct);
       player.invulnTimer = Math.max(player.invulnTimer, ARTIFACT_IFRAMES);
-      damageEnemiesInArea(ARTIFACT_RADIUS, Math.PI * 2, facingAngle, ARTIFACT_DAMAGE, ARTIFACT_KNOCKBACK);
-      addSlash('artifact', player.x, player.y, 0, ARTIFACT_RADIUS, Math.PI * 2, 0.34);
+      const baseDamage = ARTIFACT_DAMAGE * Math.max(0.1, 1 + stats.damagePct);
+      const baseRadius = ARTIFACT_RADIUS * Math.max(0.25, 1 + stats.rangePct);
+      const castRes = boonEngine.emit(
+        'onCast',
+        {
+          castKind: 'artifact',
+          baseDamage,
+          damage: baseDamage,
+          radius: baseRadius,
+        },
+        rng,
+      );
+      applyBoonEffects(castRes.effects);
+
+      damageEnemiesInArea(
+        player.x,
+        player.y,
+        castRes.event.radius,
+        Math.PI * 2,
+        facingAngle,
+        castRes.event.damage,
+        ARTIFACT_KNOCKBACK,
+        'artifact',
+      );
+      addSlash('artifact', player.x, player.y, 0, castRes.event.radius, Math.PI * 2, 0.34);
       cameraShake = Math.min(0.6, cameraShake + 0.22);
     }
   }
@@ -572,7 +803,18 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
               stats.hitArc,
             )
           ) {
-            player.hp = Math.max(0, player.hp - stats.damage);
+            const baseTaken = stats.damage * Math.max(0.1, 1 + boonEngine.getStats().damageTakenPct);
+            const takeRes = boonEngine.emit(
+              'onTakeDamage',
+              {
+                rawDamage: stats.damage,
+                damage: baseTaken,
+                attackerId: enemy.id,
+              },
+              rng,
+            );
+            const finalTaken = Math.max(0, takeRes.event.damage);
+            player.hp = Math.max(0, player.hp - finalTaken);
             player.hitFlashTimer = HIT_FLASH_DURATION;
             player.invulnTimer = Math.max(player.invulnTimer, 0.2);
             const kb = normalizeVec(player.x - enemy.x, player.y - enemy.y, {
@@ -585,6 +827,7 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
             if (player.hp <= 0) {
               player.alive = false;
             }
+            applyBoonEffects(takeRes.effects);
           }
         }
 
@@ -637,7 +880,7 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
   }
 
   function step(input: CombatInput, dt: number): void {
-    if (!Number.isFinite(dt) || dt <= 0) {
+    if (!Number.isFinite(dt) || dt <= 0 || pendingReward !== null) {
       return;
     }
 
@@ -669,14 +912,15 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
       stepPlayerActions(input, worldMove);
     }
 
+    const moveSpeed = PLAYER_MOVE_SPEED * Math.max(0.25, 1 + boonEngine.getStats().moveSpeedPct);
     const damp = Math.exp(-KNOCKBACK_DAMPING * dt);
     if (player.alive && player.dashTimer > 0) {
       player.dashTimer = Math.max(0, player.dashTimer - dt);
       player.vx = player.dashDirX * DASH_SPEED;
       player.vy = player.dashDirY * DASH_SPEED;
     } else if (player.alive) {
-      player.vx = worldMove.x * PLAYER_MOVE_SPEED;
-      player.vy = worldMove.y * PLAYER_MOVE_SPEED;
+      player.vx = worldMove.x * moveSpeed;
+      player.vy = worldMove.y * moveSpeed;
     } else {
       player.vx = 0;
       player.vy = 0;
@@ -693,12 +937,7 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
 
     stepEnemies(dt);
 
-    const beforeCount = enemies.length;
     enemies = enemies.filter((e) => e.hp > 0);
-    const defeated = beforeCount - enemies.length;
-    if (defeated > 0) {
-      kills += defeated;
-    }
 
     if (enemies.length === 0 && player.alive && spawnInitialWave) {
       if (waveDelayTimer <= 0) {
@@ -707,8 +946,15 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
         waveDelayTimer -= dt;
         if (waveDelayTimer <= 0) {
           waveDelayTimer = 0;
-          wave += 1;
-          spawnWave(wave);
+          if (boonPool.length > 0) {
+            pendingReward = {
+              waveCleared: wave,
+              choices: boonEngine.rollRewardChoices(boonPool, rng, rewardChoicesCount),
+            };
+          } else {
+            wave += 1;
+            spawnWave(wave);
+          }
         }
       }
     }
@@ -761,6 +1007,13 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
         hitFlashTimer: e.hitFlashTimer,
       })),
       slashes: slashes.map((s) => ({ ...s })),
+      boons: boonEngine.getSnapshot(),
+      pendingReward: pendingReward
+        ? {
+            waveCleared: pendingReward.waveCleared,
+            choices: pendingReward.choices.map((c) => ({ ...c, tags: [...c.tags] })),
+          }
+        : null,
     };
   }
 
@@ -772,6 +1025,8 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
     step,
     reset,
     spawnEnemy,
+    chooseBoon,
+    equipBoon,
     getSnapshot,
   };
 }

@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { MORTAL_REALM_BOONS, MORTAL_REALM_SYNERGIES } from '../data/worlds/mortal-realm/boons';
 import { createInputController, type ActionName, type InputController } from '../platform/input';
 import { mountStage, type IsometricStage } from '../render/stage';
+import type { BoonRewardOffer, SynergyTag } from '../sim/boons/types';
 import { createCombatSim, type CombatSim } from '../sim/combat';
 import { createFixedTimestepLoop } from '../sim/loop';
+import { BoonSelectModal } from './BoonSelectModal';
 import { TouchControls } from './TouchControls';
 
 interface HudSnapshot {
@@ -12,6 +15,12 @@ interface HudSnapshot {
   wave: number;
   kills: number;
   fps: number;
+  boonCount: number;
+  activeSynergyNames: readonly string[];
+  activeSynergyIds: readonly string[];
+  activeTags: readonly SynergyTag[];
+  qiDeviation: number;
+  pendingReward: BoonRewardOffer | null;
   cooldowns: {
     dash: number;
     technique: number;
@@ -32,6 +41,12 @@ export function App() {
     wave: 1,
     kills: 0,
     fps: 60,
+    boonCount: 0,
+    activeSynergyNames: [],
+    activeSynergyIds: [],
+    activeTags: [],
+    qiDeviation: 0,
+    pendingReward: null,
     cooldowns: { dash: 0, technique: 0, artifact: 0 },
   });
 
@@ -39,7 +54,11 @@ export function App() {
     const host = hostRef.current;
     if (!host) return;
 
-    const sim = createCombatSim({ seed: 10801 });
+    const sim = createCombatSim({
+      seed: 10801,
+      boonPool: MORTAL_REALM_BOONS,
+      synergyPool: MORTAL_REALM_SYNERGIES,
+    });
     const input = createInputController();
     const loop = createFixedTimestepLoop();
     const stage = mountStage(host);
@@ -55,6 +74,8 @@ export function App() {
     let lastWave = -1;
     let lastKills = -1;
     let lastAlive = true;
+    let lastBoonCount = -1;
+    let lastRewardWave = -1;
     let fpsSmoothed = 60;
 
     function frame(now: number): void {
@@ -66,18 +87,25 @@ export function App() {
         fpsSmoothed = fpsSmoothed * 0.9 + instFps * 0.1;
       }
 
-      loop.advance(deltaMs, (info) => {
-        sim.step(input.consume(), info.dt);
-      });
+      if (sim.getSnapshot().pendingReward === null) {
+        loop.advance(deltaMs, (info) => {
+          sim.step(input.consume(), info.dt);
+        });
+      }
 
       const snap = sim.getSnapshot();
       stage.render(snap);
+
+      const boonCount = snap.boons.equipped.reduce((sum, b) => sum + b.stacks, 0);
+      const rewardWave = snap.pendingReward ? snap.pendingReward.waveCleared : -1;
 
       const stateChanged =
         snap.player.hp !== lastHp ||
         snap.wave !== lastWave ||
         snap.kills !== lastKills ||
-        snap.player.alive !== lastAlive;
+        snap.player.alive !== lastAlive ||
+        boonCount !== lastBoonCount ||
+        rewardWave !== lastRewardWave;
 
       if (stateChanged || now - lastHudSync >= 66) {
         lastHudSync = now;
@@ -85,6 +113,8 @@ export function App() {
         lastWave = snap.wave;
         lastKills = snap.kills;
         lastAlive = snap.player.alive;
+        lastBoonCount = boonCount;
+        lastRewardWave = rewardWave;
         setHud({
           hp: Math.ceil(snap.player.hp),
           maxHp: snap.player.maxHp,
@@ -92,6 +122,12 @@ export function App() {
           wave: snap.wave,
           kills: snap.kills,
           fps: Math.round(fpsSmoothed),
+          boonCount,
+          activeSynergyNames: snap.boons.activeSynergies.map((s) => s.name),
+          activeSynergyIds: snap.boons.activeSynergies.map((s) => s.id),
+          activeTags: snap.boons.tags,
+          qiDeviation: snap.boons.qiDeviation,
+          pendingReward: snap.pendingReward,
           cooldowns: {
             dash: snap.player.dashCooldown,
             technique: snap.player.techniqueCooldown,
@@ -124,7 +160,29 @@ export function App() {
   }, []);
 
   const handleRestart = useCallback(() => {
+    inputRef.current?.consume();
     simRef.current?.reset();
+  }, []);
+
+  const handleSelectBoon = useCallback((boonId: string) => {
+    const sim = simRef.current;
+    if (!sim) return;
+    if (sim.chooseBoon(boonId)) {
+      inputRef.current?.consume();
+      const snap = sim.getSnapshot();
+      setHud((prev) => ({
+        ...prev,
+        hp: Math.ceil(snap.player.hp),
+        maxHp: snap.player.maxHp,
+        wave: snap.wave,
+        boonCount: snap.boons.equipped.reduce((sum, b) => sum + b.stacks, 0),
+        activeSynergyNames: snap.boons.activeSynergies.map((s) => s.name),
+        activeSynergyIds: snap.boons.activeSynergies.map((s) => s.id),
+        activeTags: snap.boons.tags,
+        qiDeviation: snap.boons.qiDeviation,
+        pendingReward: snap.pendingReward,
+      }));
+    }
   }, []);
 
   const handleStagePointerDown = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
@@ -167,6 +225,15 @@ export function App() {
         <div className="bh-hud-stats">
           <span className="bh-badge">Wave {hud.wave}</span>
           <span className="bh-badge">Foes {hud.kills}</span>
+          <span className="bh-badge">Boons {hud.boonCount}</span>
+          {hud.activeSynergyNames.length > 0 && (
+            <span className="bh-badge bh-synergy-badge" title={hud.activeSynergyNames.join(', ')}>
+              Resonance {hud.activeSynergyNames.length}
+            </span>
+          )}
+          {hud.qiDeviation > 0 && (
+            <span className="bh-badge bh-deviation-badge">Deviation {hud.qiDeviation}</span>
+          )}
           <span className="bh-badge bh-fps">{hud.fps} FPS</span>
           <button type="button" className="bh-reset-btn" onClick={handleRestart}>
             Reset
@@ -182,6 +249,14 @@ export function App() {
         onMove={handleTouchMove}
         onAction={handleAction}
         cooldowns={hud.cooldowns}
+      />
+
+      <BoonSelectModal
+        offer={hud.pendingReward}
+        activeTags={hud.activeTags}
+        activeSynergyIds={hud.activeSynergyIds}
+        synergies={MORTAL_REALM_SYNERGIES}
+        onSelect={handleSelectBoon}
       />
 
       {!hud.alive && (

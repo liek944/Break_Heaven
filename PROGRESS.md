@@ -5,10 +5,10 @@ Tracking Round 1 milestones from [SPEC.md](SPEC.md) under [AGENTS.md](AGENTS.md)
 ---
 
 ## Baseline Verification
-- **Test Regression Baseline:** `npm test` (Vitest v5.1.2) -> 2 files, 17/17 passing (`tests/sim/loop.test.ts` 8/8, `tests/sim/combat.test.ts` 9/9).
-- **Lint / Build Status:** `npm run typecheck` (`tsc --noEmit`) -> 0 errors; `npm run lint` (`eslint .`) -> 0 errors (pure TS `src/sim/**` boundary enforced); `npm run build` (`vite build`) -> succeeded (`dist/` generated); CDP headless Chrome (`1280x720` desktop & `390x844` mobile) -> 0 errors, canvas & touch controls verified under SwiftShader WebGL.
-- **Prior Releases / Cycles:** None (git initialized on `main`, `BH-01` implemented on `chore/BH-01-repo-toolchain-scaffold`, `BH-02` implemented on `feat/BH-02-isometric-combat-touch`; `node -v` -> `v22.23.2`, `npm -v` -> `12.2.0`, `git --version` -> `git version 2.53.0`).
-- **Active Roadmap (Round 1 — Foundation & Vertical Slice):** **2/6 COMPLETED** (`BH-01` `COMPLETED`, `BH-02` `COMPLETED`, `BH-03` `PLANNED`, `BH-04` `PLANNED`, `BH-05` `PLANNED`, `BH-06` `PLANNED`).
+- **Test Regression Baseline:** `npm test` (Vitest v5.1.2) -> 3 files, 25/25 passing (`tests/sim/loop.test.ts` 8/8, `tests/sim/combat.test.ts` 9/9, `tests/sim/boons.test.ts` 8/8).
+- **Lint / Build Status:** `npm run typecheck` (`tsc --noEmit`) -> 0 errors; `npm run lint` (`eslint .`) -> 0 errors (pure TS `src/sim/**` boundary enforced); `npm run build` (`vite build`) -> succeeded (`dist/` generated); CDP headless Chrome (`1280x720` desktop & `390x844` mobile) -> 0 errors, canvas, touch controls, and `BoonSelectModal` (`<dialog>`) flow verified under SwiftShader WebGL.
+- **Prior Releases / Cycles:** None (git initialized on `main`, `BH-01` implemented on `chore/BH-01-repo-toolchain-scaffold`, `BH-02` implemented on `feat/BH-02-isometric-combat-touch`, `BH-03` implemented on `feat/BH-03-cultivation-boon-engine`; `node -v` -> `v22.23.2`, `npm -v` -> `12.2.0`, `git --version` -> `git version 2.53.0`).
+- **Active Roadmap (Round 1 — Foundation & Vertical Slice):** **3/6 COMPLETED** (`BH-01` `COMPLETED`, `BH-02` `COMPLETED`, `BH-03` `COMPLETED`, `BH-04` `PLANNED`, `BH-05` `PLANNED`, `BH-06` `PLANNED`).
 
 ---
 
@@ -18,7 +18,7 @@ Tracking Round 1 milestones from [SPEC.md](SPEC.md) under [AGENTS.md](AGENTS.md)
 | :---: | :---: | :--- | :---: | :---: | :--- | :--- |
 | **1** | **BH-01** | **Repo, Toolchain & Headless Core Scaffold (Effort: S)** | #1, #2, #3, #4 | `COMPLETED` | `.gitignore`, `package.json`, `tsconfig.json`, `vite.config.ts`, `eslint.config.js`, `index.html`<br>`src/sim/loop.ts`, `src/sim/rng.ts`, `tests/sim/loop.test.ts` | `npm run typecheck`, `npm run lint`, `npm test` (8/8), `npm run build`; branch `chore/BH-01-repo-toolchain-scaffold` |
 | **2** | **BH-02** | **Isometric Movement, Combat Loop & Mobile Touch Controls (Effort: M)** | #4, #5 | `COMPLETED` | `src/sim/iso.ts`, `src/sim/combat.ts`, `src/render/stage.ts`<br>`src/ui/TouchControls.tsx`, `src/ui/App.tsx`, `src/platform/input.ts`, `tests/sim/combat.test.ts` | `npm run typecheck`, `npm run lint`, `npm test` (17/17), `npm run build`, CDP desktop/mobile check; branch `feat/BH-02-isometric-combat-touch` |
-| **3** | **BH-03** | **Cultivation Boon Engine (Seniors, Artifacts & Forbidden Techniques) (Effort: M)** | — | `PLANNED` | `src/sim/boons/engine.ts`, `src/sim/boons/types.ts`, `src/data/worlds/mortal-realm/boons.ts`<br>`src/ui/BoonSelectModal.tsx`, `tests/sim/boons.test.ts` | `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`; branch `feat/BH-03-cultivation-boon-engine` |
+| **3** | **BH-03** | **Cultivation Boon Engine (Seniors, Artifacts & Forbidden Techniques) (Effort: M)** | — | `COMPLETED` | `src/sim/boons/engine.ts`, `src/sim/boons/types.ts`, `src/data/worlds/mortal-realm/boons.ts`<br>`src/ui/BoonSelectModal.tsx`, `tests/sim/boons.test.ts` | `npm run typecheck`, `npm run lint`, `npm test` (25/25), `npm run build`, CDP modal check; branch `feat/BH-03-cultivation-boon-engine` |
 | **4** | **BH-04** | **Chamber Run Loop, World-Limit Boss & World Ascension (Effort: M)** | — | `PLANNED` | `src/sim/state/types.ts`, `src/sim/world/run.ts`, `src/platform/storage.ts`<br>`src/data/worlds/mortal-realm/index.ts`, `src/data/worlds/azure-spirit-realm/index.ts`, `tests/sim/ascension.test.ts` | `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`; branch `feat/BH-04-world-boss-ascension` |
 | **5** | **BH-05** | **Reactive World Narrative & Dialogue Queue (Effort: S)** | — | `PLANNED` | `src/sim/narrative/queue.ts`, `src/data/worlds/mortal-realm/dialogue.ts`<br>`src/ui/DialogueOverlay.tsx`, `tests/sim/narrative.test.ts` | `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`; branch `feat/BH-05-reactive-narrative-queue` |
 | **6** | **BH-06** | **Mobile Browser Polish, PWA Packaging & Playtest Readiness (Effort: S)** | #4 | `PLANNED` | `public/manifest.webmanifest`, `src/platform/audio.ts`<br>`src/sim/combat.ts` (input buffer & auto-aim assist), `docs/mobile-playtest-checklist.md` | `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` + end-to-end vertical slice check; branch `feat/BH-06-mobile-pwa-polish` |
@@ -48,13 +48,14 @@ Tracking Round 1 milestones from [SPEC.md](SPEC.md) under [AGENTS.md](AGENTS.md)
 - **Verified Summary:** `npm run typecheck` (0 errors), `npm run lint` (0 errors), `npm test` (2 files, 17/17 passing), `npm run build` (`dist/` bundle generated), and headless Chrome CDP check on `1280x720` desktop & `390x844` mobile viewports (0 errors, canvas & controls verified).
 
 ### Work Package 3: BH-03 — Cultivation Boon Engine (Seniors, Artifacts & Forbidden Techniques)
-- **Status:** [ ] **PLANNED** (Priority 3 • Effort: M • Branch: `feat/BH-03-cultivation-boon-engine`)
+- **Status:** [x] **COMPLETED** (Priority 3 • Effort: M • Branch: `feat/BH-03-cultivation-boon-engine`)
 - **Tasks**:
-  - [ ] Implement event-driven boon & modifier pipeline (`onAttack`, `onDash`, `onHit`, `onKill`, `onCast`, `onTakeDamage`) with stat stacking and synergy tags in `src/sim/boons/`
-  - [ ] Support distinct boon archetypes: Senior Cultivator blessings, Ancient Spirit Artifacts, and Forbidden Techniques with drawback/backlash hooks (e.g., HP drain, qi deviation)
-  - [ ] Author initial starter set of Senior Cultivator, Artifact, and Forbidden Technique definitions plus at least 2 dual-synergy resonances
-  - [ ] Build chamber-clear reward selection and React boon-card overlay (`src/ui/BoonSelectModal.tsx`) showing rarity, tags, and forbidden drawbacks
-  - [ ] Add unit tests in `tests/sim/boons.test.ts` verifying hook ordering, synergy unlocks, and forbidden drawback triggers
+  - [x] Implement event-driven boon & modifier pipeline (`onAttack`, `onDash`, `onHit`, `onKill`, `onCast`, `onTakeDamage`) with stat stacking and synergy tags in `src/sim/boons/`
+  - [x] Support distinct boon archetypes: Senior Cultivator blessings, Ancient Spirit Artifacts, and Forbidden Techniques with drawback/backlash hooks (e.g., HP drain, qi deviation)
+  - [x] Author initial starter set of Senior Cultivator, Artifact, and Forbidden Technique definitions plus at least 2 dual-synergy resonances
+  - [x] Build chamber-clear reward selection and React boon-card overlay (`src/ui/BoonSelectModal.tsx`) showing rarity, tags, and forbidden drawbacks
+  - [x] Add unit tests in `tests/sim/boons.test.ts` verifying hook ordering, synergy unlocks, and forbidden drawback triggers
+- **Verified Summary:** `npm run typecheck` (0 errors), `npm run lint` (0 errors), `npm test` (3 files, 25/25 passing), `npm run build` (`dist/` bundle generated), and headless Chrome CDP check (`1280x720` desktop & `390x844` mobile) verifying Wave 1 clear -> `<dialog>` `BoonSelectModal` with 3 archetypes, `Esc` guard, mobile layout fit, and Wave 2 resume (0 console/page errors).
 
 ### Work Package 4: BH-04 — Chamber Run Loop, World-Limit Boss & World Ascension
 - **Status:** [ ] **PLANNED** (Priority 4 • Effort: M • Branch: `feat/BH-04-world-boss-ascension`)
