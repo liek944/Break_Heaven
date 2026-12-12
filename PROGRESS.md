@@ -5,10 +5,10 @@ Tracking Round 1 milestones from [SPEC.md](SPEC.md) under [AGENTS.md](AGENTS.md)
 ---
 
 ## Baseline Verification
-- **Test Regression Baseline:** No tests exist yet (`0` files in `/home/keil/Break_Heaven`, no `package.json` or test runner configured; `node -v` -> `v22.23.2`, `npm -v` -> `12.2.0`).
-- **Lint / Build Status:** Not configured (`0` source or config files on disk; `git -C /home/keil/Break_Heaven status -s` -> `fatal: not a git repository (or any of the parent directories): .git`).
-- **Prior Releases / Cycles:** None (greenfield repository; `git --version` -> `git version 2.53.0`).
-- **Active Roadmap (Round 1 — Foundation & Vertical Slice):** **0/6 COMPLETED** (`BH-01` `PLANNED`, `BH-02` `PLANNED`, `BH-03` `PLANNED`, `BH-04` `PLANNED`, `BH-05` `PLANNED`, `BH-06` `PLANNED`).
+- **Test Regression Baseline:** `npm test` (Vitest v5.1.2) -> 1 file, 8/8 passing (`tests/sim/loop.test.ts` covering `createSeededRng` and `createFixedTimestepLoop`).
+- **Lint / Build Status:** `npm run typecheck` (`tsc --noEmit`) -> 0 errors; `npm run lint` (`eslint .`) -> 0 errors (and negative stdin probe verified `no-restricted-imports` / `no-restricted-globals` in `src/sim/**`); `npm run build` (`vite build`) -> succeeded (`dist/` generated).
+- **Prior Releases / Cycles:** None (git initialized on `main`, `BH-01` implemented on `chore/BH-01-repo-toolchain-scaffold`; `node -v` -> `v22.23.2`, `npm -v` -> `12.2.0`, `git --version` -> `git version 2.53.0`).
+- **Active Roadmap (Round 1 — Foundation & Vertical Slice):** **1/6 COMPLETED** (`BH-01` `COMPLETED`, `BH-02` `PLANNED`, `BH-03` `PLANNED`, `BH-04` `PLANNED`, `BH-05` `PLANNED`, `BH-06` `PLANNED`).
 
 ---
 
@@ -16,7 +16,7 @@ Tracking Round 1 milestones from [SPEC.md](SPEC.md) under [AGENTS.md](AGENTS.md)
 
 | Priority | ID | Work Package | Findings | Status | Target Deliverables | Verification Target |
 | :---: | :---: | :--- | :---: | :---: | :--- | :--- |
-| **1** | **BH-01** | **Repo, Toolchain & Headless Core Scaffold (Effort: S)** | #1, #2, #3, #4 | `PLANNED` | `.gitignore`, `package.json`, `tsconfig.json`, `vite.config.ts`, `eslint.config.js`, `index.html`<br>`src/sim/loop.ts`, `src/sim/rng.ts`, `tests/sim/loop.test.ts` | `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`; branch `chore/BH-01-repo-toolchain-scaffold` |
+| **1** | **BH-01** | **Repo, Toolchain & Headless Core Scaffold (Effort: S)** | #1, #2, #3, #4 | `COMPLETED` | `.gitignore`, `package.json`, `tsconfig.json`, `vite.config.ts`, `eslint.config.js`, `index.html`<br>`src/sim/loop.ts`, `src/sim/rng.ts`, `tests/sim/loop.test.ts` | `npm run typecheck`, `npm run lint`, `npm test` (8/8), `npm run build`; branch `chore/BH-01-repo-toolchain-scaffold` |
 | **2** | **BH-02** | **Isometric Movement, Combat Loop & Mobile Touch Controls (Effort: M)** | #4, #5 | `PLANNED` | `src/sim/iso.ts`, `src/sim/combat.ts`, `src/render/stage.ts`<br>`src/ui/TouchControls.tsx`, `src/platform/input.ts`, `tests/sim/combat.test.ts` | `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` + desktop/mobile viewport 60fps check; branch `feat/BH-02-isometric-combat-touch` |
 | **3** | **BH-03** | **Cultivation Boon Engine (Seniors, Artifacts & Forbidden Techniques) (Effort: M)** | — | `PLANNED` | `src/sim/boons/engine.ts`, `src/sim/boons/types.ts`, `src/data/worlds/mortal-realm/boons.ts`<br>`src/ui/BoonSelectModal.tsx`, `tests/sim/boons.test.ts` | `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`; branch `feat/BH-03-cultivation-boon-engine` |
 | **4** | **BH-04** | **Chamber Run Loop, World-Limit Boss & World Ascension (Effort: M)** | — | `PLANNED` | `src/sim/state/types.ts`, `src/sim/world/run.ts`, `src/platform/storage.ts`<br>`src/data/worlds/mortal-realm/index.ts`, `src/data/worlds/azure-spirit-realm/index.ts`, `tests/sim/ascension.test.ts` | `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`; branch `feat/BH-04-world-boss-ascension` |
@@ -28,13 +28,14 @@ Tracking Round 1 milestones from [SPEC.md](SPEC.md) under [AGENTS.md](AGENTS.md)
 ## Detailed Work Package Checklists
 
 ### Work Package 1: BH-01 — Repo, Toolchain & Headless Core Scaffold
-- **Status:** [ ] **PLANNED** (Priority 1 • Effort: S • Branch: `chore/BH-01-repo-toolchain-scaffold`)
+- **Status:** [x] **COMPLETED** (Priority 1 • Effort: S • Branch: `chore/BH-01-repo-toolchain-scaffold`)
 - **Tasks**:
-  - [ ] Initialize git repository (`git init`) with Node/Vite `.gitignore` and baseline `main` commit
-  - [ ] Scaffold `package.json` (TypeScript, Vite, PixiJS v8, React, Vitest, ESLint) with `dev`, `build`, `typecheck`, `lint`, and `test` scripts
-  - [ ] Configure mobile-locked `index.html` viewport (`touch-action: none`, safe-area CSS vars) and base directory skeleton (`src/sim/`, `src/render/`, `src/ui/`, `src/data/`, `src/platform/`, `tests/`)
-  - [ ] Configure ESLint isolation rule forbidding `pixi.js`, `react`, `react-dom`, and browser globals inside `src/sim/**`
-  - [ ] Implement fixed 60 Hz simulation accumulator (`src/sim/loop.ts`) and injectable seeded RNG (`src/sim/rng.ts`) with Vitest unit tests passing
+  - [x] Initialize git repository (`git init`) with Node/Vite `.gitignore` and baseline `main` commit
+  - [x] Scaffold `package.json` (TypeScript, Vite, PixiJS v8, React, Vitest, ESLint) with `dev`, `build`, `typecheck`, `lint`, and `test` scripts
+  - [x] Configure mobile-locked `index.html` viewport (`touch-action: none`, safe-area CSS vars) and base directory skeleton (`src/sim/`, `src/render/`, `src/ui/`, `src/data/`, `src/platform/`, `tests/`)
+  - [x] Configure ESLint isolation rule forbidding `pixi.js`, `react`, `react-dom`, and browser globals inside `src/sim/**`
+  - [x] Implement fixed 60 Hz simulation accumulator (`src/sim/loop.ts`) and injectable seeded RNG (`src/sim/rng.ts`) with Vitest unit tests passing
+- **Verified Summary:** `npm run typecheck` (0 errors), `npm run lint` (0 errors + negative `src/sim/` boundary probe caught `no-restricted-imports` and `no-restricted-globals`), `npm test` (1 file, 8/8 passing), and `npm run build` (`dist/` bundle generated).
 
 ### Work Package 2: BH-02 — Isometric Movement, Combat Loop & Mobile Touch Controls
 - **Status:** [ ] **PLANNED** (Priority 2 • Effort: M • Branch: `feat/BH-02-isometric-combat-touch`)

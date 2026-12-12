@@ -1,8 +1,8 @@
 # Break Heaven — Architecture, Audit & Hardening Specification
-**Updated:** 2026-12-12 (Round 1 greenfield scaffold; 0/6 milestones completed)  
-**Baseline Verified:** Workspace `/home/keil/Break_Heaven` empty (`0` files, no `.git`, no manifests); `git -C /home/keil/Break_Heaven status -s` -> `fatal: not a git repository (or any of the parent directories): .git`; `git -C /home/keil/Break_Heaven log --oneline -n 20` -> `fatal: not a git repository (or any of the parent directories): .git`; `node -v` -> `v22.23.2`; `npm -v` -> `12.2.0`; `git --version` -> `git version 2.53.0`; `pnpm -v` -> `pnpm: command not found`; `bun -v` -> `bun: command not found`  
+**Updated:** 2026-12-12 (Round 1 BH-01 completed; 1/6 milestones completed)  
+**Baseline Verified:** `npm run typecheck` -> 0 errors; `npm run lint` -> 0 errors (ESLint `src/sim/**` isolation negatively verified via stdin probe); `npm test` -> 1 file, 8/8 passing (`tests/sim/loop.test.ts`); `npm run build` -> Vite 8.4.2 bundle succeeded; `node -v` -> `v22.23.2`; `npm -v` -> `12.2.0`; `git --version` -> `git version 2.53.0`; `pnpm -v` -> `pnpm: command not found`; `bun -v` -> `bun: command not found`  
 **Prior Releases / Cycles:** None (greenfield repository)  
-**Active Roadmap:** Round 1 — Foundation & Vertical Slice (`BH-01` through `BH-06`, `0/6 COMPLETED`)
+**Active Roadmap:** Round 1 — Foundation & Vertical Slice (`BH-01` through `BH-06`, `1/6 COMPLETED`)
 
 ---
 
@@ -20,15 +20,15 @@
 
 | Module / Path | Responsibility & Boundaries |
 | :--- | :--- |
-| `src/sim/` | *(Planned — not yet created on disk)* Pure TypeScript 60 Hz fixed-timestep headless simulation (`loop.ts`, `rng.ts`, `iso.ts`, `combat.ts`); zero `pixi.js`, `react`, `react-dom`, or DOM global imports; deterministic via injectable seeded RNG. |
+| `src/sim/` | Pure TypeScript 60 Hz fixed-timestep headless simulation (`loop.ts`, `rng.ts`; planned: `iso.ts`, `combat.ts`); zero `pixi.js`, `react`, `react-dom`, or DOM global imports; deterministic via injectable seeded RNG. |
 | `src/sim/boons/` | *(Planned — not yet created on disk)* Event-driven modifier and synergy-tag engine (`onAttack`, `onDash`, `onHit`, `onKill`, `onCast`, `onTakeDamage`) covering Senior Cultivator blessings, Ancient Spirit Artifacts, and Forbidden Techniques with drawback hooks. |
 | `src/sim/narrative/` | *(Planned — not yet created on disk)* Condition-gated, priority-ordered reactive dialogue queue evaluated against persistent run/world history flags and `once` deduplication. |
 | `src/sim/state/` | *(Planned — not yet created on disk)* Three-layer state separation (`RunState`, `WorldState`, `DaoMetaState`) isolating per-run reset from realm progress and cross-world Dao meta-progression. |
 | `src/data/worlds/` | *(Planned — not yet created on disk)* Pluggable data-driven World Packs (biome config, enemy roster, local seniors/artifacts/forbidden arts, chamber pool, World-Limit Boss, dialogue entries) enabling world-to-world ascension without core engine rewrites. |
 | `src/render/` | *(Planned — not yet created on disk)* PixiJS v8 2D isometric renderer (2:1 projection, Y-depth sorting, slash trails, qi VFX, hit-flash, camera follow/shake) strictly consuming read-only simulation snapshots. |
-| `src/ui/` | *(Planned — not yet created on disk)* React + HTML/CSS overlay (mobile virtual thumbstick + action cluster, HUD, boon/artifact/forbidden cards, portrait dialogue box, realm breakthrough/ascension UI). |
-| `src/platform/` | *(Planned — not yet created on disk)* Versioned `localStorage` persistence adapter, normalized touch + keyboard/mouse input mapper, Web Audio unlock/SFX hooks, and future PWA/Capacitor bridge. |
-| `tests/` | *(Planned — not yet created on disk)* Vitest unit and determinism tests covering `src/sim/` loop, combat, boon hooks, narrative selection, and state ascension invariants. |
+| `src/ui/` | React + HTML/CSS overlay (`App.tsx` shell scaffolded; planned: mobile virtual thumbstick + action cluster, HUD, boon/artifact/forbidden cards, portrait dialogue box, realm breakthrough/ascension UI). |
+| `src/platform/` | *(Scaffolded directory — planned modules pending)* Versioned `localStorage` persistence adapter, normalized touch + keyboard/mouse input mapper, Web Audio unlock/SFX hooks, and future PWA/Capacitor bridge. |
+| `tests/` | Vitest unit and determinism tests (`tests/sim/loop.test.ts` covering `src/sim/loop.ts` and `src/sim/rng.ts`; planned: combat, boon hooks, narrative selection, and state ascension invariants). |
 
 ---
 
@@ -93,7 +93,7 @@
 
 | Priority | ID | Work Package | Findings Covered | Effort | Status | Branch |
 | :---: | :---: | :--- | :---: | :---: | :---: | :--- |
-| **1** | **BH-01** | **Repo, Toolchain & Headless Core Scaffold** | #1, #2, #3, #4 | S | `PLANNED` | `chore/BH-01-repo-toolchain-scaffold` |
+| **1** | **BH-01** | **Repo, Toolchain & Headless Core Scaffold** | #1, #2, #3, #4 | S | `COMPLETED` | `chore/BH-01-repo-toolchain-scaffold` |
 | **2** | **BH-02** | **Isometric Movement, Combat Loop & Mobile Touch Controls** | #4, #5 | M | `PLANNED` | `feat/BH-02-isometric-combat-touch` |
 | **3** | **BH-03** | **Cultivation Boon Engine (Seniors, Artifacts & Forbidden Techniques)** | — | M | `PLANNED` | `feat/BH-03-cultivation-boon-engine` |
 | **4** | **BH-04** | **Chamber Run Loop, World-Limit Boss & World Ascension** | — | M | `PLANNED` | `feat/BH-04-world-boss-ascension` |
@@ -101,11 +101,13 @@
 | **6** | **BH-06** | **Mobile Browser Polish, PWA Packaging & Playtest Readiness** | #4 | S | `PLANNED` | `feat/BH-06-mobile-pwa-polish` |
 
 ### BH-01: Repo, Toolchain & Headless Core Scaffold
-- [ ] Initialize git repository (`git init`) with Node/Vite `.gitignore` and baseline `main` commit
-- [ ] Scaffold `package.json` (TypeScript, Vite, PixiJS v8, React, Vitest, ESLint) with `dev`, `build`, `typecheck`, `lint`, and `test` scripts
-- [ ] Configure mobile-locked `index.html` viewport (`touch-action: none`, safe-area CSS vars) and base directory skeleton (`src/sim/`, `src/render/`, `src/ui/`, `src/data/`, `src/platform/`, `tests/`)
-- [ ] Configure ESLint isolation rule forbidding `pixi.js`, `react`, `react-dom`, and browser globals inside `src/sim/**`
-- [ ] Implement fixed 60 Hz simulation accumulator (`src/sim/loop.ts`) and injectable seeded RNG (`src/sim/rng.ts`) with Vitest unit tests passing
+- [x] Initialize git repository (`git init`) with Node/Vite `.gitignore` and baseline `main` commit
+- [x] Scaffold `package.json` (TypeScript, Vite, PixiJS v8, React, Vitest, ESLint) with `dev`, `build`, `typecheck`, `lint`, and `test` scripts
+- [x] Configure mobile-locked `index.html` viewport (`touch-action: none`, safe-area CSS vars) and base directory skeleton (`src/sim/`, `src/render/`, `src/ui/`, `src/data/`, `src/platform/`, `tests/`)
+- [x] Configure ESLint isolation rule forbidding `pixi.js`, `react`, `react-dom`, and browser globals inside `src/sim/**`
+- [x] Implement fixed 60 Hz simulation accumulator (`src/sim/loop.ts`) and injectable seeded RNG (`src/sim/rng.ts`) with Vitest unit tests passing
+
+Verified BH-01 deliverables: `npm run typecheck` (0 errors), `npm run lint` (0 errors, plus negative probe confirming `no-restricted-imports` and `no-restricted-globals` in `src/sim/`), `npm test` (1 file, 8/8 passing in `tests/sim/loop.test.ts`), and `npm run build` (`dist/` bundle built in 422ms).
 
 ### BH-02: Isometric Movement, Combat Loop & Mobile Touch Controls
 - [ ] Implement canonical 2:1 isometric coordinate projection (`src/sim/iso.ts`) and chamber boundary collision
