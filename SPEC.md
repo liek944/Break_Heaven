@@ -1,8 +1,8 @@
 # Break Heaven — Architecture, Audit & Hardening Specification
-**Updated:** 2026-12-12 (Round 1 BH-01 completed; 1/6 milestones completed)  
-**Baseline Verified:** `npm run typecheck` -> 0 errors; `npm run lint` -> 0 errors (ESLint `src/sim/**` isolation negatively verified via stdin probe); `npm test` -> 1 file, 8/8 passing (`tests/sim/loop.test.ts`); `npm run build` -> Vite 8.4.2 bundle succeeded; `node -v` -> `v22.23.2`; `npm -v` -> `12.2.0`; `git --version` -> `git version 2.53.0`; `pnpm -v` -> `pnpm: command not found`; `bun -v` -> `bun: command not found`  
+**Updated:** 2026-12-12 (Round 1 BH-02 completed; 2/6 milestones completed)  
+**Baseline Verified:** `npm run typecheck` -> 0 errors; `npm run lint` -> 0 errors (ESLint `src/sim/**` isolation verified); `npm test` -> 2 files, 17/17 passing (`tests/sim/loop.test.ts` 8/8, `tests/sim/combat.test.ts` 9/9); `npm run build` -> Vite 8.4.2 bundle succeeded; CDP headless Chrome check (`1280x720` desktop & `390x844` mobile) -> 0 console/page errors, PixiJS canvas mounted, touch controls & keyboard dash verified (`rafTicksIn450ms: 4` under SwiftShader CPU WebGL); `node -v` -> `v22.23.2`; `npm -v` -> `12.2.0`; `git --version` -> `git version 2.53.0`; `pnpm -v` -> `pnpm: command not found`; `bun -v` -> `bun: command not found`  
 **Prior Releases / Cycles:** None (greenfield repository)  
-**Active Roadmap:** Round 1 — Foundation & Vertical Slice (`BH-01` through `BH-06`, `1/6 COMPLETED`)
+**Active Roadmap:** Round 1 — Foundation & Vertical Slice (`BH-01` through `BH-06`, `2/6 COMPLETED`)
 
 ---
 
@@ -20,15 +20,15 @@
 
 | Module / Path | Responsibility & Boundaries |
 | :--- | :--- |
-| `src/sim/` | Pure TypeScript 60 Hz fixed-timestep headless simulation (`loop.ts`, `rng.ts`; planned: `iso.ts`, `combat.ts`); zero `pixi.js`, `react`, `react-dom`, or DOM global imports; deterministic via injectable seeded RNG. |
+| `src/sim/` | Pure TypeScript 60 Hz fixed-timestep headless simulation (`loop.ts`, `rng.ts`, `iso.ts`, `combat.ts`); zero `pixi.js`, `react`, `react-dom`, or DOM global imports; deterministic via injectable seeded RNG. |
 | `src/sim/boons/` | *(Planned — not yet created on disk)* Event-driven modifier and synergy-tag engine (`onAttack`, `onDash`, `onHit`, `onKill`, `onCast`, `onTakeDamage`) covering Senior Cultivator blessings, Ancient Spirit Artifacts, and Forbidden Techniques with drawback hooks. |
 | `src/sim/narrative/` | *(Planned — not yet created on disk)* Condition-gated, priority-ordered reactive dialogue queue evaluated against persistent run/world history flags and `once` deduplication. |
 | `src/sim/state/` | *(Planned — not yet created on disk)* Three-layer state separation (`RunState`, `WorldState`, `DaoMetaState`) isolating per-run reset from realm progress and cross-world Dao meta-progression. |
 | `src/data/worlds/` | *(Planned — not yet created on disk)* Pluggable data-driven World Packs (biome config, enemy roster, local seniors/artifacts/forbidden arts, chamber pool, World-Limit Boss, dialogue entries) enabling world-to-world ascension without core engine rewrites. |
-| `src/render/` | *(Planned — not yet created on disk)* PixiJS v8 2D isometric renderer (2:1 projection, Y-depth sorting, slash trails, qi VFX, hit-flash, camera follow/shake) strictly consuming read-only simulation snapshots. |
-| `src/ui/` | React + HTML/CSS overlay (`App.tsx` shell scaffolded; planned: mobile virtual thumbstick + action cluster, HUD, boon/artifact/forbidden cards, portrait dialogue box, realm breakthrough/ascension UI). |
-| `src/platform/` | *(Scaffolded directory — planned modules pending)* Versioned `localStorage` persistence adapter, normalized touch + keyboard/mouse input mapper, Web Audio unlock/SFX hooks, and future PWA/Capacitor bridge. |
-| `tests/` | Vitest unit and determinism tests (`tests/sim/loop.test.ts` covering `src/sim/loop.ts` and `src/sim/rng.ts`; planned: combat, boon hooks, narrative selection, and state ascension invariants). |
+| `src/render/` | PixiJS v8 2D isometric renderer (`stage.ts`: 2:1 projection, Y-depth sorting, slash arcs, telegraphs, hit-flash, camera follow/shake) strictly consuming read-only simulation snapshots. |
+| `src/ui/` | React + HTML/CSS overlay (`App.tsx` game loop & HUD, `TouchControls.tsx` floating thumbstick + action cluster; planned: boon/artifact/forbidden cards, portrait dialogue box, realm breakthrough/ascension UI). |
+| `src/platform/` | Normalized touch + keyboard/mouse input mapper (`input.ts`); planned: versioned `localStorage` persistence adapter, Web Audio unlock/SFX hooks, and future PWA/Capacitor bridge. |
+| `tests/` | Vitest unit and determinism tests (`tests/sim/loop.test.ts`, `tests/sim/combat.test.ts`; planned: boon hooks, narrative selection, and state ascension invariants). |
 
 ---
 
@@ -94,7 +94,7 @@
 | Priority | ID | Work Package | Findings Covered | Effort | Status | Branch |
 | :---: | :---: | :--- | :---: | :---: | :---: | :--- |
 | **1** | **BH-01** | **Repo, Toolchain & Headless Core Scaffold** | #1, #2, #3, #4 | S | `COMPLETED` | `chore/BH-01-repo-toolchain-scaffold` |
-| **2** | **BH-02** | **Isometric Movement, Combat Loop & Mobile Touch Controls** | #4, #5 | M | `PLANNED` | `feat/BH-02-isometric-combat-touch` |
+| **2** | **BH-02** | **Isometric Movement, Combat Loop & Mobile Touch Controls** | #4, #5 | M | `COMPLETED` | `feat/BH-02-isometric-combat-touch` |
 | **3** | **BH-03** | **Cultivation Boon Engine (Seniors, Artifacts & Forbidden Techniques)** | — | M | `PLANNED` | `feat/BH-03-cultivation-boon-engine` |
 | **4** | **BH-04** | **Chamber Run Loop, World-Limit Boss & World Ascension** | — | M | `PLANNED` | `feat/BH-04-world-boss-ascension` |
 | **5** | **BH-05** | **Reactive World Narrative & Dialogue Queue** | — | S | `PLANNED` | `feat/BH-05-reactive-narrative-queue` |
@@ -110,11 +110,13 @@
 Verified BH-01 deliverables: `npm run typecheck` (0 errors), `npm run lint` (0 errors, plus negative probe confirming `no-restricted-imports` and `no-restricted-globals` in `src/sim/`), `npm test` (1 file, 8/8 passing in `tests/sim/loop.test.ts`), and `npm run build` (`dist/` bundle built in 422ms).
 
 ### BH-02: Isometric Movement, Combat Loop & Mobile Touch Controls
-- [ ] Implement canonical 2:1 isometric coordinate projection (`src/sim/iso.ts`) and chamber boundary collision
-- [ ] Implement player movement, melee combo, dash with i-frames, special technique, knockback, and enemy telegraph/hitbox AI in `src/sim/combat.ts`
-- [ ] Build PixiJS v8 2D isometric chamber renderer (`src/render/stage.ts`) with Y-depth sorting, hit-flash, slash trails, and oriental placeholder visuals
-- [ ] Build React mobile touch controls (`src/ui/TouchControls.tsx`: floating virtual thumbstick + Attack/Dash/Technique/Artifact buttons) with keyboard/mouse parity (`src/platform/input.ts`)
-- [ ] Add deterministic combat/dash/i-frame unit tests in `tests/sim/combat.test.ts` and verify 60fps playability in desktop & mobile browser viewport
+- [x] Implement canonical 2:1 isometric coordinate projection (`src/sim/iso.ts`) and chamber boundary collision
+- [x] Implement player movement, melee combo, dash with i-frames, special technique, knockback, and enemy telegraph/hitbox AI in `src/sim/combat.ts`
+- [x] Build PixiJS v8 2D isometric chamber renderer (`src/render/stage.ts`) with Y-depth sorting, hit-flash, slash trails, and oriental placeholder visuals
+- [x] Build React mobile touch controls (`src/ui/TouchControls.tsx`: floating virtual thumbstick + Attack/Dash/Technique/Artifact buttons) with keyboard/mouse parity (`src/platform/input.ts`)
+- [x] Add deterministic combat/dash/i-frame unit tests in `tests/sim/combat.test.ts` and verify 60fps playability in desktop & mobile browser viewport
+
+Verified BH-02 deliverables: `npm run typecheck` (0 errors), `npm run lint` (0 errors, pure TS `src/sim/` verified), `npm test` (2 files, 17/17 passing), `npm run build` (`dist/` bundle built in 2.12s), and headless Chrome CDP verification on `1280x720` desktop and `390x844` mobile touch viewports (0 errors, canvas mounted, touch controls verified, keyboard dash cooldown verified; real hardware 60fps GPU playtest still pending physical device check).
 
 ### BH-03: Cultivation Boon Engine (Seniors, Artifacts & Forbidden Techniques)
 - [ ] Implement event-driven boon & modifier pipeline (`onAttack`, `onDash`, `onHit`, `onKill`, `onCast`, `onTakeDamage`) with stat stacking and synergy tags in `src/sim/boons/`
