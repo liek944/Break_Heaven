@@ -48,6 +48,12 @@ function createSoftGlowTexture(): Texture {
  * with strict nearest-neighbor sampling (zero blur, zero mipmap bleeding).
  * Safe across React 19 StrictMode double mount/unmount cycles.
  */
+function assetUrl(relPath: string): string {
+  const base = import.meta.env.BASE_URL || './';
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+  return `${normalizedBase}${relPath.replace(/^\/+/, '')}`;
+}
+
 export function loadPixelAssets(): Promise<PixelAssetBundle> {
   if (cachedPromise) {
     return cachedPromise;
@@ -55,10 +61,10 @@ export function loadPixelAssets(): Promise<PixelAssetBundle> {
 
   cachedPromise = (async () => {
     const [worldSheet, entitiesSheet, skyMortal, skyAzure] = await Promise.all([
-      Assets.load<Spritesheet>('/assets/pixel/world-atlas.json'),
-      Assets.load<Spritesheet>('/assets/pixel/entities-atlas.json'),
-      Assets.load<Texture>('/assets/pixel/sky-mortal.png'),
-      Assets.load<Texture>('/assets/pixel/sky-azure.png'),
+      Assets.load<Spritesheet>(assetUrl('assets/pixel/world-atlas.json')),
+      Assets.load<Spritesheet>(assetUrl('assets/pixel/entities-atlas.json')),
+      Assets.load<Texture>(assetUrl('assets/pixel/sky-mortal.png')),
+      Assets.load<Texture>(assetUrl('assets/pixel/sky-azure.png')),
     ]);
 
     enforceNearest(worldSheet.textureSource);

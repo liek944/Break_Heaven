@@ -139,21 +139,23 @@ describe('pixel-art renderer config & portrait mapping', () => {
 
   it('resolves all dialogue speaker portraits and role fallbacks cleanly', () => {
     const speakers: Array<[string, 'senior' | 'artifact' | 'boss', string]> = [
-      ['Elder Lei Zhen', 'senior', '/assets/pixel/portraits/elder-lei-zhen.png'],
-      ['Sword Saint Bai', 'senior', '/assets/pixel/portraits/sword-saint-bai.png'],
-      ['Matriarch Qinglian', 'senior', '/assets/pixel/portraits/matriarch-qinglian.png'],
-      ['Cauldron Spirit', 'artifact', '/assets/pixel/portraits/artifact-spirit.png'],
-      ['Spirit Bell Remnant', 'artifact', '/assets/pixel/portraits/artifact-spirit.png'],
-      ['Stone Gate Sovereign', 'boss', '/assets/pixel/portraits/stone-gate-sovereign.png'],
-      ['Immortal Yun He', 'senior', '/assets/pixel/portraits/immortal-yun-he.png'],
+      ['Elder Lei Zhen', 'senior', 'assets/pixel/portraits/elder-lei-zhen.png'],
+      ['Sword Saint Bai', 'senior', 'assets/pixel/portraits/sword-saint-bai.png'],
+      ['Matriarch Qinglian', 'senior', 'assets/pixel/portraits/matriarch-qinglian.png'],
+      ['Cauldron Spirit', 'artifact', 'assets/pixel/portraits/artifact-spirit.png'],
+      ['Spirit Bell Remnant', 'artifact', 'assets/pixel/portraits/artifact-spirit.png'],
+      ['Stone Gate Sovereign', 'boss', 'assets/pixel/portraits/stone-gate-sovereign.png'],
+      ['Immortal Yun He', 'senior', 'assets/pixel/portraits/immortal-yun-he.png'],
     ];
 
-    for (const [speaker, role, expected] of speakers) {
-      expect(resolvePixelPortrait(speaker, role)).toBe(expected);
+    for (const [speaker, role, expectedSuffix] of speakers) {
+      const resolved = resolvePixelPortrait(speaker, role);
+      expect(resolved).not.toBeNull();
+      expect(resolved!.endsWith(expectedSuffix)).toBe(true);
     }
 
-    expect(resolvePixelPortrait('Unknown Spirit', 'artifact')).toBe(
-      '/assets/pixel/portraits/artifact-spirit.png',
+    expect(resolvePixelPortrait('Unknown Spirit', 'artifact')?.endsWith('assets/pixel/portraits/artifact-spirit.png')).toBe(
+      true,
     );
     expect(resolvePixelPortrait('Unknown Echo', 'forbidden')).toBeNull();
   });
