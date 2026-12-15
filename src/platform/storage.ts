@@ -51,7 +51,9 @@ function isValidDaoMeta(raw: unknown): raw is DaoMetaState {
     isFiniteNumber(raw.daoInsight) &&
     isStringArray(raw.unlockedWorldIds) &&
     isStringArray(raw.clearedWorldIds) &&
-    (raw.lastKiller === null || typeof raw.lastKiller === 'string')
+    (raw.lastKiller === null || typeof raw.lastKiller === 'string') &&
+    (raw.forbiddenBoonIds === undefined || isStringArray(raw.forbiddenBoonIds)) &&
+    (raw.seenDialogueIds === undefined || isStringArray(raw.seenDialogueIds))
   );
 }
 
@@ -118,14 +120,22 @@ function parsePersistedSave(rawText: string): PersistedSaveData | null {
     };
   }
 
+  const daoMeta: DaoMetaState = {
+    ...parsed.daoMeta,
+    unlockedWorldIds: [...parsed.daoMeta.unlockedWorldIds],
+    clearedWorldIds: [...parsed.daoMeta.clearedWorldIds],
+  };
+  if (parsed.daoMeta.forbiddenBoonIds !== undefined) {
+    daoMeta.forbiddenBoonIds = [...parsed.daoMeta.forbiddenBoonIds];
+  }
+  if (parsed.daoMeta.seenDialogueIds !== undefined) {
+    daoMeta.seenDialogueIds = [...parsed.daoMeta.seenDialogueIds];
+  }
+
   return {
     schemaVersion: SAVE_SCHEMA_VERSION,
     savedAt: parsed.savedAt,
-    daoMeta: {
-      ...parsed.daoMeta,
-      unlockedWorldIds: [...parsed.daoMeta.unlockedWorldIds],
-      clearedWorldIds: [...parsed.daoMeta.clearedWorldIds],
-    },
+    daoMeta,
     worlds,
     run,
   };

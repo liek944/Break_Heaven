@@ -1,4 +1,10 @@
 import { createCombatSim, type CombatInput, type CombatSim, type CombatSnapshot } from '../combat';
+import {
+  markDialogueSeen,
+  selectDialogue,
+  type DialogueEntry,
+  type DialogueTrigger,
+} from '../narrative/queue';
 import { createSeededRng, type Rng } from '../rng';
 import {
   SAVE_SCHEMA_VERSION,
@@ -40,12 +46,14 @@ export interface WorldRunSnapshot {
   worldState: WorldState;
   daoMeta: DaoMetaState;
   combat: CombatSnapshot;
+  activeDialogue: DialogueEntry | null;
 }
 
 export interface WorldRun {
   step(input: CombatInput, dt: number): void;
   chooseBoon(boonId: string): boolean;
   equipBoon(boonId: string): boolean;
+  dismissDialogue(): boolean;
   restartAfterDeath(seed?: number): void;
   ascendToNextWorld(seed?: number): boolean;
   travelToWorld(worldId: string, seed?: number): boolean;
@@ -98,6 +106,8 @@ function cloneSaveData(
       ...daoMeta,
       unlockedWorldIds: [...daoMeta.unlockedWorldIds],
       clearedWorldIds: [...daoMeta.clearedWorldIds],
+      forbiddenBoonIds: [...(daoMeta.forbiddenBoonIds ?? [])],
+      seenDialogueIds: [...(daoMeta.seenDialogueIds ?? [])],
     },
     worlds: worldsCopy,
     run: run
@@ -162,6 +172,8 @@ export function createWorldRun(options: WorldRunOptions): WorldRun {
           ? [...savedMeta.unlockedWorldIds]
           : [firstWorld.id, ...savedMeta.unlockedWorldIds],
         clearedWorldIds: [...savedMeta.clearedWorldIds],
+        forbiddenBoonIds: [...(savedMeta.forbiddenBoonIds ?? [])],
+        seenDialogueIds: [...(savedMeta.seenDialogueIds ?? [])],
       }
     : {
         currentWorldId: firstWorld.id,
@@ -173,11 +185,14 @@ export function createWorldRun(options: WorldRunOptions): WorldRun {
         unlockedWorldIds: [firstWorld.id],
         clearedWorldIds: [],
         lastKiller: null,
+        forbiddenBoonIds: [],
+        seenDialogueIds: [],
       };
 
   let activeWorld: WorldPack = worldMap.get(daoMeta.currentWorldId) ?? firstWorld;
   let runState: RunState;
   let combatSim: CombatSim;
+  let activeDialogue: DialogueEntry | null = null;
   let chamberClearTimer = 0;
   let lastSyncedCombatKills = 0;
 
@@ -230,7 +245,57 @@ export function createWorldRun(options: WorldRunOptions): WorldRun {
     }
   }
 
-  function startFreshRunInWorld(pack: WorldPack, seedOverride?: number): void {
+  function getActiveForbiddenIds(): string[] {
+    const forbiddenIds = new Set(
+      activeWorld.boons.filter((b) => b.archetype === 'forbidden').map((b) => b.id),
+    );
+    return runState.equippedBoonIds.filter((id) => forbiddenIds.has(id));
+  }
+
+  function recordBoonFacts(boonId: string): void {
+    const def = activeWorld.boons.find((b) => b.id === boonId);
+    if (!def) return;
+    const ws = ensureWorldState(activeWorld.id);
+    if (def.archetype === 'forbidden') {
+      daoMeta.forbiddenBoonIds ??= [];
+      if (!daoMeta.forbiddenBoonIds.includes(def.id)) {
+        daoMeta.forbiddenBoonIds.push(def.id);
+      }
+      ws.flags.usedForbidden = true;
+    } else if (def.archetype === 'artifact') {
+      ws.flags.usedArtifact = true;
+    } else if (def.archetype === 'senior') {
+      ws.flags.metSenior = true;
+    }
+  }
+
+  function triggerDialogue(
+    trigger: DialogueTrigger,
+    selectedBoonId?: string,
+  ): DialogueEntry | null {
+    const ws = ensureWorldState(activeWorld.id);
+    const entry = selectDialogue(activeWorld.dialogues ?? [], {
+      trigger,
+      worldId: activeWorld.id,
+      run: runState,
+      worldState: ws,
+      daoMeta,
+      activeForbiddenIds: getActiveForbiddenIds(),
+      selectedBoonId,
+    });
+    if (!entry) {
+      return null;
+    }
+    markDialogueSeen(entry, daoMeta, ws);
+    activeDialogue = entry;
+    return entry;
+  }
+
+  function startFreshRunInWorld(
+    pack: WorldPack,
+    seedOverride?: number,
+    opts?: { isDeathReturn?: boolean },
+  ): void {
     activeWorld = pack;
     daoMeta.currentWorldId = pack.id;
     if (!daoMeta.unlockedWorldIds.includes(pack.id)) {
@@ -247,12 +312,22 @@ export function createWorldRun(options: WorldRunOptions): WorldRun {
     currentSeed = seedOverride ?? baseSeed + daoMeta.totalRuns * 131;
     rng = createSeededRng(currentSeed);
     combatSim = createSimForWorld(pack, currentSeed);
+    activeDialogue = null;
     chamberClearTimer = 0;
     lastSyncedCombatKills = 0;
 
     const chamber = getCurrentChamber();
     combatSim.prepareChamber(1, { resetPlayerPos: true });
     spawnChamberEncounters(chamber);
+    if (chamber.isBoss) {
+      triggerDialogue('boss_intro');
+    } else if (opts?.isDeathReturn) {
+      if (!triggerDialogue('death_return')) {
+        triggerDialogue('run_start');
+      }
+    } else {
+      triggerDialogue('run_start');
+    }
     persist();
   }
 
@@ -278,9 +353,11 @@ export function createWorldRun(options: WorldRunOptions): WorldRun {
         if (def) {
           combatSim.equipBoon(def);
         }
+        recordBoonFacts(boonId);
       }
       combatSim.prepareChamber(clampedChamber + 1, { resetPlayerPos: true });
       combatSim.setPlayerHp(runState.hp);
+      activeDialogue = null;
       chamberClearTimer = 0;
       lastSyncedCombatKills = 0;
 
@@ -296,7 +373,9 @@ export function createWorldRun(options: WorldRunOptions): WorldRun {
     }
 
     runState = createFreshRun(savedRun?.runId ?? 0, activeWorld.id);
-    startFreshRunInWorld(activeWorld, savedRun ? undefined : baseSeed);
+    startFreshRunInWorld(activeWorld, savedRun ? undefined : baseSeed, {
+      isDeathReturn: savedRun?.status === 'dead',
+    });
   }
 
   initFromSave();
@@ -370,6 +449,7 @@ export function createWorldRun(options: WorldRunOptions): WorldRun {
           }
           daoMeta.daoInsight += BOSS_CLEAR_INSIGHT;
           runState.status = 'breakthrough';
+          triggerDialogue('boss_defeated');
           persist();
         } else if (runState.chamberIndex + 1 < activeWorld.chambers.length) {
           if (combatSim.openRewardOffer(runState.chamberIndex + 1)) {
@@ -394,7 +474,15 @@ export function createWorldRun(options: WorldRunOptions): WorldRun {
       return false;
     }
     runState.equippedBoonIds.push(boonId);
+    recordBoonFacts(boonId);
     advanceChamber(BETWEEN_CHAMBER_HEAL);
+    if (getCurrentChamber().isBoss) {
+      if (!triggerDialogue('boss_intro')) {
+        triggerDialogue('boon_selected', boonId);
+      }
+    } else {
+      triggerDialogue('boon_selected', boonId);
+    }
     persist();
     return true;
   }
@@ -404,14 +492,23 @@ export function createWorldRun(options: WorldRunOptions): WorldRun {
     if (!def) return false;
     combatSim.equipBoon(def);
     runState.equippedBoonIds.push(boonId);
+    recordBoonFacts(boonId);
     const snap = combatSim.getSnapshot();
     runState.hp = snap.player.hp;
     runState.maxHp = snap.player.maxHp;
     return true;
   }
 
+  function dismissDialogue(): boolean {
+    if (!activeDialogue) {
+      return false;
+    }
+    activeDialogue = null;
+    return true;
+  }
+
   function restartAfterDeath(seed?: number): void {
-    startFreshRunInWorld(activeWorld, seed);
+    startFreshRunInWorld(activeWorld, seed, { isDeathReturn: true });
   }
 
   function ascendToNextWorld(seed?: number): boolean {
@@ -471,8 +568,11 @@ export function createWorldRun(options: WorldRunOptions): WorldRun {
         ...daoMeta,
         unlockedWorldIds: [...daoMeta.unlockedWorldIds],
         clearedWorldIds: [...daoMeta.clearedWorldIds],
+        forbiddenBoonIds: [...(daoMeta.forbiddenBoonIds ?? [])],
+        seenDialogueIds: [...(daoMeta.seenDialogueIds ?? [])],
       },
       combat: combatSim.getSnapshot(),
+      activeDialogue,
     };
   }
 
@@ -488,6 +588,7 @@ export function createWorldRun(options: WorldRunOptions): WorldRun {
     step,
     chooseBoon,
     equipBoon,
+    dismissDialogue,
     restartAfterDeath,
     ascendToNextWorld,
     travelToWorld,

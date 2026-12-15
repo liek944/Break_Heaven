@@ -706,3 +706,174 @@ dialog::backdrop {
   background: rgba(25, 25, 34, 0.9);
   color: #f0dfb6;
 }
+
+.bh-dialogue-dialog {
+  margin: auto auto calc(18px + var(--safe-bottom));
+  padding: 0;
+  border: 1px solid rgba(217, 178, 95, 0.68);
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(22, 20, 31, 0.98), rgba(11, 10, 18, 0.98));
+  color: #f6eedb;
+  width: min(760px, calc(100vw - 24px - var(--safe-left) - var(--safe-right)));
+  max-height: calc(100dvh - 32px - var(--safe-top) - var(--safe-bottom));
+  overflow-y: auto;
+  touch-action: pan-y;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.78);
+}
+
+.bh-dialogue-panel {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+  padding: 18px 20px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.bh-dialogue-portrait {
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  border: 2px solid rgba(217, 178, 95, 0.78);
+  background: radial-gradient(circle at 32% 30%, rgba(70, 200, 167, 0.25), rgba(14, 14, 22, 0.96));
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 24px rgba(217, 178, 95, 0.22);
+}
+
+.bh-dialogue-portrait.is-senior {
+  border-color: #5ee3c2;
+  background: radial-gradient(circle at 32% 30%, rgba(70, 200, 167, 0.3), rgba(13, 22, 24, 0.96));
+}
+
+.bh-dialogue-portrait.is-artifact {
+  border-color: #f3c96e;
+  background: radial-gradient(circle at 32% 30%, rgba(243, 201, 110, 0.3), rgba(24, 19, 13, 0.96));
+}
+
+.bh-dialogue-portrait.is-boss {
+  border-color: #ff7c6e;
+  background: radial-gradient(circle at 32% 30%, rgba(217, 74, 82, 0.35), rgba(24, 12, 16, 0.96));
+}
+
+.bh-dialogue-portrait.is-forbidden {
+  border-color: #d59bff;
+  background: radial-gradient(circle at 32% 30%, rgba(185, 108, 255, 0.32), rgba(20, 12, 26, 0.96));
+}
+
+.bh-dialogue-glyph {
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 1;
+  color: #fbf0d4;
+}
+
+.bh-dialogue-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bh-dialogue-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.bh-dialogue-role {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #6be7c7;
+}
+
+.bh-dialogue-role.is-artifact {
+  color: #f3c96e;
+}
+
+.bh-dialogue-role.is-boss {
+  color: #ff9c90;
+}
+
+.bh-dialogue-role.is-forbidden {
+  color: #dfb2ff;
+}
+
+.bh-dialogue-speaker {
+  margin: 2px 0 0;
+  font-size: clamp(18px, 3vw, 22px);
+  line-height: 1.2;
+  color: #ffe39c;
+}
+
+.bh-dialogue-title {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: rgba(243, 234, 216, 0.72);
+}
+
+.bh-dialogue-counter {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(217, 178, 95, 0.4);
+  color: #ebd49d;
+  white-space: nowrap;
+}
+
+.bh-dialogue-text {
+  margin: 0;
+  font-size: clamp(15px, 2.4vw, 17px);
+  line-height: 1.55;
+  color: #f2e8d4;
+}
+
+.bh-dialogue-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.bh-dialogue-hint {
+  font-size: 12px;
+  color: rgba(243, 234, 216, 0.62);
+}
+
+.bh-dialogue-next {
+  appearance: none;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 9px 18px;
+  border-radius: 10px;
+  border: 1px solid #f0c96d;
+  background: linear-gradient(180deg, #3c9b84, #246858);
+  color: #fbf5e6;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+@media (max-width: 560px) {
+  .bh-dialogue-panel {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 16px;
+  }
+
+  .bh-dialogue-portrait {
+    width: 68px;
+    height: 68px;
+  }
+
+  .bh-dialogue-glyph {
+    font-size: 28px;
+  }
+}

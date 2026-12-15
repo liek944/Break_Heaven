@@ -191,4 +191,22 @@ export const AZURE_SPIRIT_REALM_PACK: WorldPack = {
   },
   boons: [...AZURE_EXCLUSIVE_BOONS, ...MORTAL_REALM_BOONS],
   synergies: [...AZURE_EXCLUSIVE_SYNERGIES, ...MORTAL_REALM_SYNERGIES],
+  dialogues: [
+    {
+      id: 'azure-arrival-immortal',
+      trigger: 'run_start',
+      priority: 50,
+      once: true,
+      conditions: { minAscensions: 1 },
+      lines: [
+        {
+          speaker: 'Immortal Yun He',
+          title: 'Azure Crane Patriarch',
+          role: 'senior',
+          portraitGlyph: '鹤',
+          text: 'Welcome to the Azure Spirit Realm, newly ascended one. Here the spirit density strengthens foes and secrets alike—reach the Nine-Heavens Altar.',
+        },
+      ],
+    },
+  ],
 };

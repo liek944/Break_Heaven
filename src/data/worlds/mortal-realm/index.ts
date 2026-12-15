@@ -1,5 +1,6 @@
 import type { WorldPack } from '../../../sim/state/types';
 import { MORTAL_REALM_BOONS, MORTAL_REALM_SYNERGIES } from './boons';
+import { MORTAL_REALM_DIALOGUES } from './dialogue';
 
 export const MORTAL_REALM_PACK: WorldPack = {
   id: 'mortal-realm',
@@ -85,4 +86,5 @@ export const MORTAL_REALM_PACK: WorldPack = {
   },
   boons: MORTAL_REALM_BOONS,
   synergies: MORTAL_REALM_SYNERGIES,
+  dialogues: MORTAL_REALM_DIALOGUES,
 };

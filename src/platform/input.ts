@@ -54,6 +54,13 @@ export function createInputController(target: Window | undefined = typeof window
   let pendingAim: Vec2 | undefined;
 
   function onKeyDown(event: KeyboardEvent): void {
+    if (
+      typeof Element !== 'undefined' &&
+      event.target instanceof Element &&
+      event.target.closest('dialog[open]')
+    ) {
+      return;
+    }
     if (PREVENT_DEFAULT_CODES.has(event.code)) {
       event.preventDefault();
     }

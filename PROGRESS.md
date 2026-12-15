@@ -5,10 +5,10 @@ Tracking Round 1 milestones from [SPEC.md](SPEC.md) under [AGENTS.md](AGENTS.md)
 ---
 
 ## Baseline Verification
-- **Test Regression Baseline:** `npm test` (Vitest v5.1.2) -> 4 files, 30/30 passing (`tests/sim/loop.test.ts` 8/8, `tests/sim/combat.test.ts` 9/9, `tests/sim/boons.test.ts` 8/8, `tests/sim/ascension.test.ts` 5/5).
-- **Lint / Build Status:** `npm run typecheck` (`tsc --noEmit`) -> 0 errors; `npm run lint` (`eslint .`) -> 0 errors (pure TS `src/sim/**` boundary enforced); `npm run build` (`vite build`) -> succeeded (`dist/` generated in 1.30s); CDP headless Chrome (`1280x720` desktop & `390x844` mobile) -> 0 errors, canvas, `localStorage['break-heaven:save']`, Boss HP bar (`noOverlap: true`), and `BreakthroughModal` (`<dialog>`) ascension to `Azure Spirit Realm` verified under SwiftShader WebGL.
-- **Prior Releases / Cycles:** None (git initialized on `main`, `BH-01` implemented on `chore/BH-01-repo-toolchain-scaffold`, `BH-02` implemented on `feat/BH-02-isometric-combat-touch`, `BH-03` implemented on `feat/BH-03-cultivation-boon-engine`, `BH-04` implemented on `feat/BH-04-world-boss-ascension`; `node -v` -> `v22.23.2`, `npm -v` -> `12.2.0`, `git --version` -> `git version 2.53.0`).
-- **Active Roadmap (Round 1 — Foundation & Vertical Slice):** **4/6 COMPLETED** (`BH-01` `COMPLETED`, `BH-02` `COMPLETED`, `BH-03` `COMPLETED`, `BH-04` `COMPLETED`, `BH-05` `PLANNED`, `BH-06` `PLANNED`).
+- **Test Regression Baseline:** `npm test` (Vitest v5.1.2) -> 5 files, 36/36 passing (`tests/sim/loop.test.ts` 8/8, `tests/sim/combat.test.ts` 9/9, `tests/sim/boons.test.ts` 8/8, `tests/sim/ascension.test.ts` 5/5, `tests/sim/narrative.test.ts` 6/6).
+- **Lint / Build Status:** `npm run typecheck` (`tsc --noEmit`) -> 0 errors; `npm run lint` (`eslint .`) -> 0 errors (pure TS `src/sim/**` boundary enforced); `npm run build` (`vite build`) -> succeeded (`dist/` generated in 1.41s); CDP headless Chrome (`1280x720` desktop & `390x844` mobile) -> 0 errors, canvas, `DialogueOverlay` (`<dialog>`, tap-to-advance `1/2 -> 2/2`, `Esc` dismiss, `seenDialogueIds: ["mortal-intro-elder"]`, no replay on reload, `docOverflowX: false`), `localStorage['break-heaven:save']` verified under SwiftShader WebGL.
+- **Prior Releases / Cycles:** None (git initialized on `main`, `BH-01` implemented on `chore/BH-01-repo-toolchain-scaffold`, `BH-02` implemented on `feat/BH-02-isometric-combat-touch`, `BH-03` implemented on `feat/BH-03-cultivation-boon-engine`, `BH-04` implemented on `feat/BH-04-world-boss-ascension`, `BH-05` implemented on `feat/BH-05-reactive-narrative-queue`; `node -v` -> `v22.23.2`, `npm -v` -> `12.2.0`, `git --version` -> `git version 2.53.0`).
+- **Active Roadmap (Round 1 — Foundation & Vertical Slice):** **5/6 COMPLETED** (`BH-01` `COMPLETED`, `BH-02` `COMPLETED`, `BH-03` `COMPLETED`, `BH-04` `COMPLETED`, `BH-05` `COMPLETED`, `BH-06` `PLANNED`).
 
 ---
 
@@ -20,7 +20,7 @@ Tracking Round 1 milestones from [SPEC.md](SPEC.md) under [AGENTS.md](AGENTS.md)
 | **2** | **BH-02** | **Isometric Movement, Combat Loop & Mobile Touch Controls (Effort: M)** | #4, #5 | `COMPLETED` | `src/sim/iso.ts`, `src/sim/combat.ts`, `src/render/stage.ts`<br>`src/ui/TouchControls.tsx`, `src/ui/App.tsx`, `src/platform/input.ts`, `tests/sim/combat.test.ts` | `npm run typecheck`, `npm run lint`, `npm test` (17/17), `npm run build`, CDP desktop/mobile check; branch `feat/BH-02-isometric-combat-touch` |
 | **3** | **BH-03** | **Cultivation Boon Engine (Seniors, Artifacts & Forbidden Techniques) (Effort: M)** | — | `COMPLETED` | `src/sim/boons/engine.ts`, `src/sim/boons/types.ts`, `src/data/worlds/mortal-realm/boons.ts`<br>`src/ui/BoonSelectModal.tsx`, `tests/sim/boons.test.ts` | `npm run typecheck`, `npm run lint`, `npm test` (25/25), `npm run build`, CDP modal check; branch `feat/BH-03-cultivation-boon-engine` |
 | **4** | **BH-04** | **Chamber Run Loop, World-Limit Boss & World Ascension (Effort: M)** | — | `COMPLETED` | `src/sim/state/types.ts`, `src/sim/world/run.ts`, `src/platform/storage.ts`<br>`src/data/worlds/index.ts`, `src/data/worlds/mortal-realm/index.ts`, `src/data/worlds/azure-spirit-realm/index.ts`, `src/ui/BreakthroughModal.tsx`, `tests/sim/ascension.test.ts` | `npm run typecheck`, `npm run lint`, `npm test` (30/30), `npm run build`, CDP boss/ascension check; branch `feat/BH-04-world-boss-ascension` |
-| **5** | **BH-05** | **Reactive World Narrative & Dialogue Queue (Effort: S)** | — | `PLANNED` | `src/sim/narrative/queue.ts`, `src/data/worlds/mortal-realm/dialogue.ts`<br>`src/ui/DialogueOverlay.tsx`, `tests/sim/narrative.test.ts` | `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`; branch `feat/BH-05-reactive-narrative-queue` |
+| **5** | **BH-05** | **Reactive World Narrative & Dialogue Queue (Effort: S)** | — | `COMPLETED` | `src/sim/narrative/queue.ts`, `src/data/worlds/mortal-realm/dialogue.ts`<br>`src/ui/DialogueOverlay.tsx`, `tests/sim/narrative.test.ts` | `npm run typecheck`, `npm run lint`, `npm test` (36/36), `npm run build`, CDP dialogue check; branch `feat/BH-05-reactive-narrative-queue` |
 | **6** | **BH-06** | **Mobile Browser Polish, PWA Packaging & Playtest Readiness (Effort: S)** | #4 | `PLANNED` | `public/manifest.webmanifest`, `src/platform/audio.ts`<br>`src/sim/combat.ts` (input buffer & auto-aim assist), `docs/mobile-playtest-checklist.md` | `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` + end-to-end vertical slice check; branch `feat/BH-06-mobile-pwa-polish` |
 
 ---
@@ -68,13 +68,14 @@ Tracking Round 1 milestones from [SPEC.md](SPEC.md) under [AGENTS.md](AGENTS.md)
 - **Verified Summary:** `npm run typecheck` (0 errors), `npm run lint` (0 errors), `npm test` (4 files, 30/30 passing), `npm run build` (`dist/` bundle generated), and headless Chrome CDP check (`1280x720` desktop & `390x844` mobile) verifying `localStorage` persistence, Boss HP bar layout (`noOverlap: true`), native `<dialog>` `BreakthroughModal` (`Esc` guard), and ascension to `Azure Spirit Realm` (`Asc 1`, 0 console/page errors).
 
 ### Work Package 5: BH-05 — Reactive World Narrative & Dialogue Queue
-- **Status:** [ ] **PLANNED** (Priority 5 • Effort: S • Branch: `feat/BH-05-reactive-narrative-queue`)
+- **Status:** [x] **COMPLETED** (Priority 5 • Effort: S • Branch: `feat/BH-05-reactive-narrative-queue`)
 - **Tasks**:
-  - [ ] Implement condition-gated, priority-ordered dialogue selector (`src/sim/narrative/queue.ts`) with `once` flags evaluated against persistent run/world history
-  - [ ] Record narrative trigger facts (last killer, forbidden techniques equipped, boss attempts, realm ascensions) into `DaoMetaState` / `WorldState`
-  - [ ] Author initial reactive dialogue entries for Senior Cultivators, artifact spirits, and pre/post-boss encounters in `mortal-realm`
-  - [ ] Build *Hades*-style React portrait dialogue overlay (`src/ui/DialogueOverlay.tsx`) with tap-to-advance and mobile-readable typography
-  - [ ] Add unit tests in `tests/sim/narrative.test.ts` verifying priority ranking, condition matching, and once-only deduplication
+  - [x] Implement condition-gated, priority-ordered dialogue selector (`src/sim/narrative/queue.ts`) with `once` flags evaluated against persistent run/world history
+  - [x] Record narrative trigger facts (last killer, forbidden techniques equipped, boss attempts, realm ascensions) into `DaoMetaState` / `WorldState`
+  - [x] Author initial reactive dialogue entries for Senior Cultivators, artifact spirits, and pre/post-boss encounters in `mortal-realm`
+  - [x] Build *Hades*-style React portrait dialogue overlay (`src/ui/DialogueOverlay.tsx`) with tap-to-advance and mobile-readable typography
+  - [x] Add unit tests in `tests/sim/narrative.test.ts` verifying priority ranking, condition matching, and once-only deduplication
+- **Verified Summary:** `npm run typecheck` (0 errors), `npm run lint` (0 errors), `npm test` (5 files, 36/36 passing), `npm run build` (`dist/` bundle generated in 1.41s), and headless Chrome CDP check (`1280x720` desktop & `390x844` mobile) verifying `DialogueOverlay` (`<dialog>`, tap-to-advance `1/2 -> 2/2`, `Esc` dismiss, `seenDialogueIds: ["mortal-intro-elder"]`, no replay on reload, `docOverflowX: false`, 0 console/page errors).
 
 ### Work Package 6: BH-06 — Mobile Browser Polish, PWA Packaging & Playtest Readiness
 - **Status:** [ ] **PLANNED** (Priority 6 • Effort: S • Branch: `feat/BH-06-mobile-pwa-polish`)

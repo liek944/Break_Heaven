@@ -5,10 +5,12 @@ import { createSaveStorage, type SaveStorage } from '../platform/storage';
 import { mountStage, type IsometricStage } from '../render/stage';
 import type { BoonRewardOffer, SynergyDefinition, SynergyTag } from '../sim/boons/types';
 import { createFixedTimestepLoop } from '../sim/loop';
+import type { DialogueEntry } from '../sim/narrative/queue';
 import type { RunStatus, WorldPack } from '../sim/state/types';
 import { createWorldRun, type WorldRun, type WorldRunSnapshot } from '../sim/world/run';
 import { BoonSelectModal } from './BoonSelectModal';
 import { BreakthroughModal } from './BreakthroughModal';
+import { DialogueOverlay } from './DialogueOverlay';
 import { TouchControls } from './TouchControls';
 
 interface BossHudState {
@@ -47,6 +49,7 @@ interface HudSnapshot {
   lastKiller: string | null;
   unlockedWorldIds: readonly string[];
   boss: BossHudState | null;
+  activeDialogue: DialogueEntry | null;
   cooldowns: {
     dash: number;
     technique: number;
@@ -92,6 +95,7 @@ function buildHudSnapshot(snap: WorldRunSnapshot, pack: WorldPack, fps: number):
           phaseName: activeBoss.bossPhaseName ?? '',
         }
       : null,
+    activeDialogue: snap.activeDialogue,
     cooldowns: {
       dash: snap.combat.player.dashCooldown,
       technique: snap.combat.player.techniqueCooldown,
@@ -134,6 +138,7 @@ export function App() {
     lastKiller: null,
     unlockedWorldIds: [WORLD_PACKS[0]!.id],
     boss: null,
+    activeDialogue: null,
     cooldowns: { dash: 0, technique: 0, artifact: 0 },
   });
 
@@ -174,6 +179,7 @@ export function App() {
     let lastAscension = -1;
     let lastBossHp = -1;
     let lastBossPhase = -1;
+    let lastDialogueId = '';
     let fpsSmoothed = 60;
 
     function frame(now: number): void {
@@ -186,7 +192,8 @@ export function App() {
         fpsRef.current = Math.round(fpsSmoothed);
       }
 
-      if (run.getSnapshot().run.status === 'playing') {
+      const preSnap = run.getSnapshot();
+      if (preSnap.run.status === 'playing' && !preSnap.activeDialogue) {
         loop.advance(deltaMs, (info) => {
           run.step(input.consume(), info.dt);
         });
@@ -201,6 +208,7 @@ export function App() {
       const activeBoss = snap.combat.enemies.find((e) => e.kind === 'boss');
       const bossHp = activeBoss ? Math.ceil(activeBoss.hp) : -1;
       const bossPhase = activeBoss?.bossPhase ?? -1;
+      const dialogueId = snap.activeDialogue?.id ?? '';
 
       const stateChanged =
         snap.run.hp !== lastHp ||
@@ -213,7 +221,8 @@ export function App() {
         snap.daoMeta.daoInsight !== lastInsight ||
         snap.daoMeta.ascensionCount !== lastAscension ||
         bossHp !== lastBossHp ||
-        bossPhase !== lastBossPhase;
+        bossPhase !== lastBossPhase ||
+        dialogueId !== lastDialogueId;
 
       if (stateChanged || now - lastHudSync >= 66) {
         lastHudSync = now;
@@ -228,6 +237,7 @@ export function App() {
         lastAscension = snap.daoMeta.ascensionCount;
         lastBossHp = bossHp;
         lastBossPhase = bossPhase;
+        lastDialogueId = dialogueId;
         setHud(buildHudSnapshot(snap, pack, fpsRef.current));
       }
 
@@ -297,8 +307,19 @@ export function App() {
     }
   }, [syncHud]);
 
+  const handleDismissDialogue = useCallback(() => {
+    const run = runRef.current;
+    if (!run) return;
+    if (run.dismissDialogue()) {
+      inputRef.current?.consume();
+      syncHud(run);
+    }
+  }, [syncHud]);
+
   const handleStagePointerDown = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'touch') return;
+    const run = runRef.current;
+    if (run?.getSnapshot().activeDialogue) return;
     const input = inputRef.current;
     const stage = stageRef.current;
     if (!input || !stage) return;
@@ -393,8 +414,13 @@ export function App() {
         cooldowns={hud.cooldowns}
       />
 
+      <DialogueOverlay
+        dialogue={hud.activeDialogue}
+        onComplete={handleDismissDialogue}
+      />
+
       <BoonSelectModal
-        offer={hud.pendingReward}
+        offer={hud.activeDialogue ? null : hud.pendingReward}
         activeTags={hud.activeTags}
         activeSynergyIds={hud.activeSynergyIds}
         synergies={hud.synergies}
@@ -402,7 +428,7 @@ export function App() {
       />
 
       <BreakthroughModal
-        open={hud.status === 'breakthrough'}
+        open={hud.status === 'breakthrough' && !hud.activeDialogue}
         worldName={hud.worldName}
         bossName={hud.bossDefName}
         nextWorldName={hud.nextWorldName}

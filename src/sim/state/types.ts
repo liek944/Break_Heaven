@@ -1,5 +1,6 @@
 import type { BoonDefinition, SynergyDefinition } from '../boons/types';
 import type { ChamberBounds } from '../iso';
+import type { DialogueEntry } from '../narrative/queue';
 
 export const SAVE_SCHEMA_VERSION = 1 as const;
 
@@ -71,6 +72,7 @@ export interface WorldPack {
   boss: BossDefinition;
   boons: readonly BoonDefinition[];
   synergies: readonly SynergyDefinition[];
+  dialogues?: readonly DialogueEntry[];
 }
 
 export type RunStatus = 'playing' | 'reward' | 'dead' | 'breakthrough';
@@ -106,6 +108,8 @@ export interface DaoMetaState {
   unlockedWorldIds: string[];
   clearedWorldIds: string[];
   lastKiller: string | null;
+  forbiddenBoonIds?: string[];
+  seenDialogueIds?: string[];
 }
 
 export interface PersistedSaveData {
