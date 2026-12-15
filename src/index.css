@@ -1,4 +1,5 @@
 :root {
+  --target-size: 24px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -8,6 +9,12 @@
   --bh-crimson: #d94a52;
 }
 
+@media (pointer: coarse) {
+  :root {
+    --target-size: 44px;
+  }
+}
+
 html,
 body,
 #root {
@@ -15,6 +22,7 @@ body,
   padding: 0;
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
   touch-action: none;
   overscroll-behavior: none;
@@ -30,6 +38,7 @@ body,
   position: relative;
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
   touch-action: none;
 }
@@ -113,17 +122,32 @@ body,
   color: #ebd49d;
 }
 
+.bh-audio-btn,
 .bh-reset-btn {
   appearance: none;
   font: inherit;
   font-size: 12px;
   font-weight: 600;
+  min-block-size: var(--target-size);
+  min-inline-size: var(--target-size);
   padding: 5px 10px;
   border-radius: 8px;
   border: 1px solid rgba(217, 178, 95, 0.55);
   background: rgba(34, 28, 22, 0.86);
   color: #f5dfb0;
   cursor: pointer;
+  touch-action: manipulation;
+}
+
+.bh-audio-btn {
+  border-color: rgba(70, 200, 167, 0.55);
+  color: #9be8d2;
+}
+
+.bh-audio-btn[aria-pressed='true'] {
+  border-color: rgba(140, 148, 164, 0.5);
+  background: rgba(22, 23, 30, 0.86);
+  color: rgba(243, 234, 216, 0.62);
 }
 
 .bh-controls-hint {
@@ -283,6 +307,8 @@ body,
 .bh-defeat-overlay {
   position: absolute;
   inset: 0;
+  padding: max(12px, var(--safe-top)) max(12px, var(--safe-right)) max(12px, var(--safe-bottom))
+    max(12px, var(--safe-left));
   background: rgba(8, 7, 12, 0.72);
   display: grid;
   place-items: center;
@@ -859,6 +885,48 @@ dialog::backdrop {
   color: #fbf5e6;
   cursor: pointer;
   touch-action: manipulation;
+}
+
+.bh-boon-title,
+.bh-breakthrough-title,
+.bh-dialogue-speaker,
+.bh-defeat-card h2 {
+  text-wrap: balance;
+}
+
+.bh-boon-desc,
+.bh-breakthrough-copy,
+.bh-dialogue-text,
+.bh-defeat-card p {
+  text-wrap: pretty;
+}
+
+@media (max-height: 500px) {
+  .bh-hud {
+    top: calc(6px + var(--safe-top));
+    gap: 6px;
+  }
+
+  .bh-hp-panel {
+    padding: 4px 8px;
+  }
+
+  .bh-badge {
+    padding: 3px 7px;
+    font-size: 11px;
+  }
+
+  .bh-action-cluster {
+    right: calc(10px + var(--safe-right));
+    bottom: calc(10px + var(--safe-bottom));
+    transform: scale(0.86);
+    transform-origin: bottom right;
+  }
+
+  .bh-stick-idle {
+    left: calc(68px + var(--safe-left));
+    bottom: calc(64px + var(--safe-bottom));
+  }
 }
 
 @media (max-width: 560px) {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { WORLD_PACKS } from '../data/worlds';
+import { createAudioController, type AudioController } from '../platform/audio';
 import { createInputController, type ActionName, type InputController } from '../platform/input';
 import { createSaveStorage, type SaveStorage } from '../platform/storage';
 import { mountStage, type IsometricStage } from '../render/stage';
@@ -110,7 +111,9 @@ export function App() {
   const storageRef = useRef<SaveStorage | null>(null);
   const inputRef = useRef<InputController | null>(null);
   const stageRef = useRef<IsometricStage | null>(null);
+  const audioRef = useRef<AudioController | null>(null);
   const fpsRef = useRef(60);
+  const [muted, setMuted] = useState(false);
 
   const [hud, setHud] = useState<HudSnapshot>({
     hp: 100,
@@ -158,21 +161,25 @@ export function App() {
     const input = createInputController();
     const loop = createFixedTimestepLoop();
     const stage = mountStage(host);
+    const audio = createAudioController();
 
     storageRef.current = storage;
     runRef.current = run;
     inputRef.current = input;
     stageRef.current = stage;
-    setHud(buildHudSnapshot(run.getSnapshot(), run.getActiveWorldPack(), 60));
+    audioRef.current = audio;
+    const initSnap = run.getSnapshot();
+    setHud(buildHudSnapshot(initSnap, run.getActiveWorldPack(), 60));
 
     let rafId = 0;
     let lastNow = performance.now();
     let lastHudSync = 0;
-    let lastHp = -1;
-    let lastWorldId = '';
-    let lastChamberIndex = -1;
-    let lastKills = -1;
-    let lastStatus: RunStatus = 'playing';
+    let lastHp = initSnap.run.hp;
+    let lastRunId = initSnap.run.runId;
+    let lastWorldId = initSnap.world.id;
+    let lastChamberIndex = initSnap.world.chamberIndex;
+    let lastKills = initSnap.run.kills;
+    let lastStatus: RunStatus = initSnap.run.status;
     let lastBoonCount = -1;
     let lastRewardWave = -1;
     let lastInsight = -1;
@@ -180,6 +187,9 @@ export function App() {
     let lastBossHp = -1;
     let lastBossPhase = -1;
     let lastDialogueId = '';
+    let lastSlashId = initSnap.combat.slashes.reduce((max, s) => Math.max(max, s.id), 0);
+    let lastDashTimer = initSnap.combat.player.dashTimer;
+    const prevEnemyFlash = new Map<number, number>();
     let fpsSmoothed = 60;
 
     function frame(now: number): void {
@@ -203,6 +213,53 @@ export function App() {
       const pack = run.getActiveWorldPack();
       stage.render(snap.combat, pack.palette);
 
+      for (const slash of snap.combat.slashes) {
+        if (slash.id > lastSlashId) {
+          lastSlashId = slash.id;
+          if (slash.kind === 'technique') {
+            audio.play('technique');
+          } else if (slash.kind === 'artifact') {
+            audio.play('artifact');
+          } else if (slash.kind === 'combo1' || slash.kind === 'combo2' || slash.kind === 'combo3') {
+            audio.play('attack');
+          }
+        }
+      }
+      if (snap.combat.player.dashTimer > lastDashTimer + 1e-4) {
+        audio.play('dash');
+      }
+      lastDashTimer = snap.combat.player.dashTimer;
+
+      let enemyHit = snap.run.kills > lastKills;
+      const activeEnemyIds = new Set<number>();
+      for (const enemy of snap.combat.enemies) {
+        activeEnemyIds.add(enemy.id);
+        const prevFlash = prevEnemyFlash.get(enemy.id) ?? 0;
+        if (enemy.hitFlashTimer > prevFlash + 1e-4) {
+          enemyHit = true;
+        }
+        prevEnemyFlash.set(enemy.id, enemy.hitFlashTimer);
+      }
+      for (const id of prevEnemyFlash.keys()) {
+        if (!activeEnemyIds.has(id)) {
+          prevEnemyFlash.delete(id);
+        }
+      }
+      if (enemyHit) {
+        audio.play('hit');
+      }
+      if (
+        lastHp >= 0 &&
+        snap.run.hp < lastHp &&
+        snap.run.runId === lastRunId &&
+        snap.world.id === lastWorldId
+      ) {
+        audio.play('damage');
+      }
+      if (snap.run.status === 'breakthrough' && lastStatus !== 'breakthrough') {
+        audio.play('breakthrough');
+      }
+
       const boonCount = snap.combat.boons.equipped.reduce((sum, b) => sum + b.stacks, 0);
       const rewardWave = snap.combat.pendingReward ? snap.combat.pendingReward.waveCleared : -1;
       const activeBoss = snap.combat.enemies.find((e) => e.kind === 'boss');
@@ -212,6 +269,7 @@ export function App() {
 
       const stateChanged =
         snap.run.hp !== lastHp ||
+        snap.run.runId !== lastRunId ||
         snap.world.id !== lastWorldId ||
         snap.world.chamberIndex !== lastChamberIndex ||
         snap.run.kills !== lastKills ||
@@ -227,6 +285,7 @@ export function App() {
       if (stateChanged || now - lastHudSync >= 66) {
         lastHudSync = now;
         lastHp = snap.run.hp;
+        lastRunId = snap.run.runId;
         lastWorldId = snap.world.id;
         lastChamberIndex = snap.world.chamberIndex;
         lastKills = snap.run.kills;
@@ -250,10 +309,12 @@ export function App() {
       window.cancelAnimationFrame(rafId);
       input.dispose();
       stage.destroy();
+      audio.dispose();
       runRef.current = null;
       storageRef.current = null;
       inputRef.current = null;
       stageRef.current = null;
+      audioRef.current = null;
     };
   }, []);
 
@@ -282,6 +343,8 @@ export function App() {
       const run = runRef.current;
       if (!run) return;
       if (run.chooseBoon(boonId)) {
+        audioRef.current?.unlock();
+        audioRef.current?.play('boon');
         inputRef.current?.consume();
         syncHud(run);
       }
@@ -293,10 +356,19 @@ export function App() {
     const run = runRef.current;
     if (!run) return;
     if (run.ascendToNextWorld()) {
+      audioRef.current?.unlock();
+      audioRef.current?.play('breakthrough');
       inputRef.current?.consume();
       syncHud(run);
     }
   }, [syncHud]);
+
+  const handleToggleMute = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.unlock();
+    setMuted(audio.toggleMute());
+  }, []);
 
   const handleReturnMortal = useCallback(() => {
     const run = runRef.current;
@@ -378,6 +450,15 @@ export function App() {
             <span className="bh-badge bh-deviation-badge">Deviation {hud.qiDeviation}</span>
           )}
           <span className="bh-badge bh-fps">{hud.fps} FPS</span>
+          <button
+            type="button"
+            className="bh-audio-btn"
+            aria-pressed={muted}
+            aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
+            onClick={handleToggleMute}
+          >
+            {muted ? 'Muted' : 'SFX'}
+          </button>
           <button type="button" className="bh-reset-btn" onClick={handleRestart}>
             Reset
           </button>

@@ -1,8 +1,8 @@
 # Break Heaven — Architecture, Audit & Hardening Specification
-**Updated:** 2026-12-15 (Round 1 BH-05 completed; 5/6 milestones completed)  
-**Baseline Verified:** `npm run typecheck` -> 0 errors; `npm run lint` -> 0 errors (ESLint `src/sim/**` isolation verified); `npm test` -> 5 files, 36/36 passing (`tests/sim/loop.test.ts` 8/8, `tests/sim/combat.test.ts` 9/9, `tests/sim/boons.test.ts` 8/8, `tests/sim/ascension.test.ts` 5/5, `tests/sim/narrative.test.ts` 6/6); `npm run build` -> Vite 8.4.2 bundle succeeded (1.41s); CDP headless Chrome check (`1280x720` desktop & `390x844` mobile) -> 0 console/page errors, canvas mounted, `DialogueOverlay` (`<dialog>`, tap-to-advance `1/2 -> 2/2`, `Esc` dismiss, `seenDialogueIds: ["mortal-intro-elder"]`, no replay on reload, `docOverflowX: false`), `localStorage['break-heaven:save']` (`schemaVersion: 1`); `node -v` -> `v22.23.2`; `npm -v` -> `12.2.0`; `git --version` -> `git version 2.53.0`; `pnpm -v` -> `pnpm: command not found`; `bun -v` -> `bun: command not found`  
+**Updated:** 2026-12-15 (Round 1 BH-06 completed; 6/6 milestones completed)  
+**Baseline Verified:** `npm run typecheck` -> 0 errors; `npm run lint` -> 0 errors (ESLint `src/sim/**` isolation verified); `npm test` -> 6 files, 40/40 passing (`tests/sim/loop.test.ts` 8/8, `tests/sim/combat.test.ts` 11/11, `tests/sim/boons.test.ts` 8/8, `tests/sim/ascension.test.ts` 5/5, `tests/sim/narrative.test.ts` 6/6, `tests/platform/audio.test.ts` 2/2); `npm run build` -> Vite 8.4.2 bundle succeeded (`dist/manifest.webmanifest` & `dist/icon.svg` emitted); CDP headless Chrome check (`1280x720` desktop, `390x844` mobile portrait, `844x390` mobile landscape) -> 0 console/page errors, canvas mounted (`1280x720`, `390x844`, `844x390`), `docOverflowX: false`, `/manifest.webmanifest` HTTP 200 valid JSON, `.bh-audio-btn` toggle (`false/SFX -> true/Muted -> false/SFX`), full vertical slice (`combat -> boons -> dialogue -> Stone Gate Sovereign -> Azure Spirit Realm`, `Asc 1`), `localStorage['break-heaven:save']` (`schemaVersion: 1`); `node -v` -> `v22.23.2`; `npm -v` -> `12.2.0`; `git --version` -> `git version 2.53.0`; `pnpm -v` -> `pnpm: command not found`; `bun -v` -> `bun: command not found`  
 **Prior Releases / Cycles:** None (greenfield repository)  
-**Active Roadmap:** Round 1 — Foundation & Vertical Slice (`BH-01` through `BH-06`, `5/6 COMPLETED`)
+**Active Roadmap:** Round 1 — Foundation & Vertical Slice (`BH-01` through `BH-06`, `6/6 COMPLETED`)
 
 ---
 
@@ -28,8 +28,9 @@
 | `src/data/worlds/` | Pluggable data-driven World Packs (`index.ts`, `mortal-realm/` with `boons.ts` & `dialogue.ts`, `azure-spirit-realm/` with palettes, chamber encounters, scaled foes, multi-phase bosses, boons, resonances, and reactive dialogues) enabling world-to-world ascension without core engine rewrites. |
 | `src/render/` | PixiJS v8 2D isometric renderer (`stage.ts`: 2:1 projection, Y-depth sorting, slash arcs, telegraphs, hit-flash, boss visuals, world palette swapping, camera follow/shake) strictly consuming read-only simulation snapshots. |
 | `src/ui/` | React + HTML/CSS overlay (`App.tsx` world-run loop & Boss/Meta HUD, `TouchControls.tsx` floating thumbstick + action cluster, `DialogueOverlay.tsx` *Hades*-style `<dialog>` portrait dialogue box, `BoonSelectModal.tsx` native `<dialog>` reward cards, `BreakthroughModal.tsx` native `<dialog>` realm ascension overlay). |
-| `src/platform/` | Normalized touch + keyboard/mouse input mapper (`input.ts`) and versioned `localStorage` persistence adapter (`storage.ts`); planned: Web Audio unlock/SFX hooks and future PWA/Capacitor bridge. |
-| `tests/` | Vitest unit and determinism tests (`tests/sim/loop.test.ts`, `tests/sim/combat.test.ts`, `tests/sim/boons.test.ts`, `tests/sim/ascension.test.ts`, `tests/sim/narrative.test.ts`). |
+| `src/platform/` | Normalized touch + keyboard/mouse input mapper (`input.ts`), versioned `localStorage` persistence adapter (`storage.ts`), and first-tap Web Audio unlock + procedural SFX controller (`audio.ts`); ready for future Capacitor bridge. |
+| `public/` & `docs/` | Installable PWA web manifest (`public/manifest.webmanifest`), vector emblem icon (`public/icon.svg`), and mobile LAN playtest & Capacitor readiness checklist (`docs/mobile-playtest-checklist.md`). |
+| `tests/` | Vitest unit and determinism tests (`tests/sim/loop.test.ts`, `tests/sim/combat.test.ts`, `tests/sim/boons.test.ts`, `tests/sim/ascension.test.ts`, `tests/sim/narrative.test.ts`, `tests/platform/audio.test.ts`). |
 
 ---
 
@@ -99,7 +100,7 @@
 | **3** | **BH-03** | **Cultivation Boon Engine (Seniors, Artifacts & Forbidden Techniques)** | — | M | `COMPLETED` | `feat/BH-03-cultivation-boon-engine` |
 | **4** | **BH-04** | **Chamber Run Loop, World-Limit Boss & World Ascension** | — | M | `COMPLETED` | `feat/BH-04-world-boss-ascension` |
 | **5** | **BH-05** | **Reactive World Narrative & Dialogue Queue** | — | S | `COMPLETED` | `feat/BH-05-reactive-narrative-queue` |
-| **6** | **BH-06** | **Mobile Browser Polish, PWA Packaging & Playtest Readiness** | #4 | S | `PLANNED` | `feat/BH-06-mobile-pwa-polish` |
+| **6** | **BH-06** | **Mobile Browser Polish, PWA Packaging & Playtest Readiness** | #4 | S | `COMPLETED` | `feat/BH-06-mobile-pwa-polish` |
 
 ### BH-01: Repo, Toolchain & Headless Core Scaffold
 - [x] Initialize git repository (`git init`) with Node/Vite `.gitignore` and baseline `main` commit
@@ -147,7 +148,9 @@ Verified BH-04 deliverables: `npm run typecheck` (0 errors), `npm run lint` (0 e
 Verified BH-05 deliverables: `npm run typecheck` (0 errors), `npm run lint` (0 errors, pure TS `src/sim/` verified), `npm test` (5 files, 36/36 passing including `tests/sim/narrative.test.ts` 6/6), `npm run build` (`dist/` bundle built in 1.41s), and headless Chrome CDP verification (`1280x720` desktop & `390x844` mobile) confirming `DialogueOverlay` (`<dialog>`, tap-to-advance `1/2 -> 2/2`, `Esc` dismiss, `seenDialogueIds: ["mortal-intro-elder"]`, no replay on reload, `docOverflowX: false`, 0 console/page errors).
 
 ### BH-06: Mobile Browser Polish, PWA Packaging & Playtest Readiness
-- [ ] Implement Web Audio unlock on first tap (`src/platform/audio.ts`) with placeholder combat/dash/breakthrough SFX hooks
-- [ ] Add touch combat ergonomics: attack/dash input buffering and subtle auto-aim assist toward nearest in-range enemy for glass controls
-- [ ] Add installable PWA manifest, viewport/safe-area polish, and Vite LAN-host preview script for zero-friction phone playtesting
-- [ ] Verify end-to-end vertical slice (combat -> boons -> dialogue -> World-Limit Boss -> ascension to World 2) on desktop and mobile browser viewports, and document Capacitor next-step readiness
+- [x] Implement Web Audio unlock on first tap (`src/platform/audio.ts`) with placeholder combat/dash/breakthrough SFX hooks
+- [x] Add touch combat ergonomics: attack/dash input buffering and subtle auto-aim assist toward nearest in-range enemy for glass controls
+- [x] Add installable PWA manifest, viewport/safe-area polish, and Vite LAN-host preview script for zero-friction phone playtesting
+- [x] Verify end-to-end vertical slice (combat -> boons -> dialogue -> World-Limit Boss -> ascension to World 2) on desktop and mobile browser viewports, and document Capacitor next-step readiness
+
+Verified BH-06 deliverables: `npm run typecheck` (0 errors), `npm run lint` (0 errors, pure TS `src/sim/` verified), `npm test` (6 files, 40/40 passing including `tests/sim/combat.test.ts` 11/11 and `tests/platform/audio.test.ts` 2/2), `npm run build` (`dist/manifest.webmanifest` & `dist/icon.svg` emitted), `npm run preview:lan`, and headless Chrome CDP verification (`1280x720` desktop, `390x844` mobile portrait, `844x390` mobile landscape) confirming `docOverflowX: false`, canvas mounted, valid `/manifest.webmanifest`, `.bh-audio-btn` mute toggle, and full vertical slice ascension to `Azure Spirit Realm` (`Asc 1`) with 0 console/page errors; documented phone LAN checklist and Capacitor readiness in `docs/mobile-playtest-checklist.md`.

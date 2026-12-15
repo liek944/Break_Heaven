@@ -199,6 +199,9 @@ const ARTIFACT_COOLDOWN = 6.0;
 const KNOCKBACK_DAMPING = 10;
 const HIT_FLASH_DURATION = 0.12;
 const WAVE_RESPAWN_DELAY = 0.7;
+const INPUT_BUFFER_WINDOW = 0.14;
+const AUTO_AIM_RANGE = 3.4;
+const AUTO_AIM_MOVE_CONE = Math.PI * 0.55;
 
 const COMBO_SPECS: readonly [ComboSpec, ComboSpec, ComboSpec] = [
   {
@@ -343,8 +346,10 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
     comboStep: 0,
     comboWindowTimer: 0,
     attackCooldown: 0,
+    attackBufferTimer: 0,
     dashTimer: 0,
     dashCooldown: 0,
+    dashBufferTimer: 0,
     invulnTimer: 0,
     techniqueCooldown: 0,
     artifactCooldown: 0,
@@ -526,6 +531,8 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
       player.kbVx = 0;
       player.kbVy = 0;
       player.dashTimer = 0;
+      player.attackBufferTimer = 0;
+      player.dashBufferTimer = 0;
     }
     if (opts.healAmount && opts.healAmount > 0 && player.alive) {
       player.hp = Math.min(player.maxHp, player.hp + opts.healAmount);
@@ -604,8 +611,10 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
       comboStep: 0,
       comboWindowTimer: 0,
       attackCooldown: 0,
+      attackBufferTimer: 0,
       dashTimer: 0,
       dashCooldown: 0,
+      dashBufferTimer: 0,
       invulnTimer: 0,
       techniqueCooldown: 0,
       artifactCooldown: 0,
@@ -777,6 +786,30 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
     return true;
   }
 
+  function findAutoAimDirection(worldMove: Vec2, moveMag: number): Vec2 | null {
+    const hasMove = moveMag > 1e-4;
+    const moveAngle = hasMove ? Math.atan2(worldMove.y, worldMove.x) : 0;
+    let bestScore = Infinity;
+    let bestDir: Vec2 | null = null;
+
+    for (const enemy of enemies) {
+      if (enemy.hp <= 0) continue;
+      const dx = enemy.x - player.x;
+      const dy = enemy.y - player.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 1e-4 || dist > AUTO_AIM_RANGE + enemy.radius) continue;
+      if (hasMove && angleDiff(Math.atan2(dy, dx), moveAngle) > AUTO_AIM_MOVE_CONE) {
+        continue;
+      }
+      const edgeDist = dist - enemy.radius;
+      if (edgeDist < bestScore) {
+        bestScore = edgeDist;
+        bestDir = normalizeVec(dx, dy);
+      }
+    }
+    return bestDir;
+  }
+
   function stepPlayerActions(input: CombatInput, worldMove: Vec2): void {
     const stats = boonEngine.getStats();
     const moveMag = Math.hypot(worldMove.x, worldMove.y);
@@ -791,7 +824,12 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
       player.facingY = dir.y;
     }
 
-    if (input.dash && player.dashCooldown <= 0) {
+    if (input.dash) {
+      player.dashBufferTimer = INPUT_BUFFER_WINDOW;
+    }
+
+    if (player.dashBufferTimer > 0 && player.dashCooldown <= 0) {
+      player.dashBufferTimer = 0;
       const dashDir = moveMag > 1e-4
         ? normalizeVec(worldMove.x, worldMove.y)
         : { x: player.facingX, y: player.facingY };
@@ -817,9 +855,20 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
       applyBoonEffects(dashRes.effects);
     }
 
-    const facingAngle = Math.atan2(player.facingY, player.facingX);
+    if (input.attack) {
+      player.attackBufferTimer = INPUT_BUFFER_WINDOW;
+    }
 
-    if (input.attack && player.attackCooldown <= 0 && player.dashTimer <= 0 && player.alive) {
+    if (player.attackBufferTimer > 0 && player.attackCooldown <= 0 && player.dashTimer <= 0 && player.alive) {
+      player.attackBufferTimer = 0;
+      if (input.aimX === undefined || input.aimY === undefined) {
+        const assist = findAutoAimDirection(worldMove, moveMag);
+        if (assist) {
+          player.facingX = assist.x;
+          player.facingY = assist.y;
+        }
+      }
+      const attackFacingAngle = Math.atan2(player.facingY, player.facingX);
       const nextIdx = player.comboWindowTimer > 0 && player.comboStep < 3 ? player.comboStep : 0;
       const spec = COMBO_SPECS[nextIdx]!;
       player.comboStep = nextIdx + 1;
@@ -847,16 +896,18 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
         player.y,
         atkRes.event.range,
         spec.arc,
-        facingAngle,
+        attackFacingAngle,
         atkRes.event.damage,
         spec.knockback,
         'attack',
       );
-      addSlash(spec.kind, player.x, player.y, facingAngle, atkRes.event.range, spec.arc, 0.16);
+      addSlash(spec.kind, player.x, player.y, attackFacingAngle, atkRes.event.range, spec.arc, 0.16);
       if (hits > 0) {
         cameraShake = Math.min(0.6, cameraShake + spec.shake);
       }
     }
+
+    const facingAngle = Math.atan2(player.facingY, player.facingX);
 
     if (input.technique && player.techniqueCooldown <= 0 && player.alive) {
       player.techniqueCooldown = TECHNIQUE_COOLDOWN * Math.max(0.2, 1 - stats.techniqueCooldownPct);
@@ -1073,11 +1124,13 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
     }
 
     player.attackCooldown = Math.max(0, player.attackCooldown - dt);
+    player.attackBufferTimer = Math.max(0, player.attackBufferTimer - dt);
     player.comboWindowTimer = Math.max(0, player.comboWindowTimer - dt);
     if (player.comboWindowTimer === 0 && player.attackCooldown === 0) {
       player.comboStep = 0;
     }
     player.dashCooldown = Math.max(0, player.dashCooldown - dt);
+    player.dashBufferTimer = Math.max(0, player.dashBufferTimer - dt);
     player.invulnTimer = Math.max(0, player.invulnTimer - dt);
     player.techniqueCooldown = Math.max(0, player.techniqueCooldown - dt);
     player.artifactCooldown = Math.max(0, player.artifactCooldown - dt);

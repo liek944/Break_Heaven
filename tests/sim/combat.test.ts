@@ -274,4 +274,76 @@ describe('createCombatSim', () => {
     expect(postWave.wave).toBeGreaterThanOrEqual(2);
     expect(postWave.enemies.length).toBeGreaterThan(0);
   });
+
+  it('buffers attack and dash inputs across cooldowns and expires stale buffers', () => {
+    const sim = createCombatSim({ spawnInitialWave: false });
+    sim.spawnEnemy('brute', 1.2, 0);
+
+    // Trigger combo1 (0.22s cooldown), wait 10 ticks (~0.167s), then buffer combo2.
+    sim.step(makeInput({ attack: true, aimX: 1, aimY: 0 }), FIXED_DT);
+    expect(sim.getSnapshot().player.comboStep).toBe(1);
+    for (let i = 0; i < 10; i += 1) {
+      sim.step(IDLE_INPUT, FIXED_DT);
+    }
+    sim.step(makeInput({ attack: true, aimX: 1, aimY: 0 }), FIXED_DT);
+    expect(sim.getSnapshot().player.comboStep).toBe(1);
+
+    for (let i = 0; i < 6; i += 1) {
+      sim.step(IDLE_INPUT, FIXED_DT);
+    }
+    expect(sim.getSnapshot().player.comboStep).toBe(2);
+
+    // Stale attack buffer pressed too early (>0.14s before ready) must expire without firing.
+    const staleSim = createCombatSim({ spawnInitialWave: false });
+    staleSim.step(makeInput({ dash: true, moveX: 1, moveY: 0 }), FIXED_DT);
+    // Attack buffered on tick 2 while dash duration (0.16s) is still active -> should expire before dash finishes.
+    staleSim.step(makeInput({ attack: true }), FIXED_DT);
+    for (let i = 0; i < 12; i += 1) {
+      staleSim.step(IDLE_INPUT, FIXED_DT);
+    }
+    expect(staleSim.getSnapshot().player.comboStep).toBe(0);
+
+    // Dash input buffered near end of dash cooldown fires automatically when cooldown expires.
+    const dashSim = createCombatSim({ spawnInitialWave: false });
+    dashSim.step(makeInput({ dash: true, moveX: 1, moveY: 0 }), FIXED_DT);
+    for (let i = 0; i < 23; i += 1) {
+      dashSim.step(IDLE_INPUT, FIXED_DT);
+    }
+    dashSim.step(makeInput({ dash: true, moveX: 0, moveY: 1 }), FIXED_DT);
+    expect(dashSim.getSnapshot().player.dashTimer).toBe(0);
+    for (let i = 0; i < 6; i += 1) {
+      dashSim.step(IDLE_INPUT, FIXED_DT);
+    }
+    expect(dashSim.getSnapshot().player.dashTimer).toBeGreaterThan(0);
+  });
+
+  it('auto-aims toward nearest in-range enemy when no explicit pointer aim is given', () => {
+    const sim = createCombatSim({ spawnInitialWave: false });
+    // Player starts facing +X (1, 0); enemy stands behind/to the side (-1.1, 0.9).
+    sim.spawnEnemy('brute', -1.1, 0.9);
+    sim.step(makeInput({ attack: true }), FIXED_DT);
+    const snap = sim.getSnapshot();
+    expect(snap.enemies[0]!.hp).toBe(110 - 18);
+    expect(snap.player.facingX).toBeLessThan(0);
+
+    // Moving away (+X world via screenDirToWorld(1, 0.5)) must NOT snap backward toward (-1.4, 0).
+    const retreatSim = createCombatSim({ spawnInitialWave: false });
+    retreatSim.spawnEnemy('brute', -1.4, 0);
+    retreatSim.step(makeInput({ attack: true, moveX: 1, moveY: 0.5 }), FIXED_DT);
+    expect(retreatSim.getSnapshot().enemies[0]!.hp).toBe(110);
+    expect(retreatSim.getSnapshot().player.facingX).toBeGreaterThan(0);
+
+    // Out-of-range enemy does not trigger auto-aim snap.
+    const farSim = createCombatSim({ spawnInitialWave: false });
+    farSim.spawnEnemy('brute', -5.0, 0);
+    farSim.step(makeInput({ attack: true }), FIXED_DT);
+    expect(farSim.getSnapshot().player.facingX).toBeGreaterThan(0);
+
+    // Explicit aimX/aimY always overrides auto-aim.
+    const manualSim = createCombatSim({ spawnInitialWave: false });
+    manualSim.spawnEnemy('brute', -1.1, 0);
+    manualSim.step(makeInput({ attack: true, aimX: 1, aimY: 0 }), FIXED_DT);
+    expect(manualSim.getSnapshot().enemies[0]!.hp).toBe(110);
+    expect(manualSim.getSnapshot().player.facingX).toBeCloseTo(1, 5);
+  });
 });
