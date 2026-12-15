@@ -5,10 +5,10 @@ Tracking Round 1 milestones from [SPEC.md](SPEC.md) under [AGENTS.md](AGENTS.md)
 ---
 
 ## Baseline Verification
-- **Test Regression Baseline:** `npm test` (Vitest v5.1.2) -> 3 files, 25/25 passing (`tests/sim/loop.test.ts` 8/8, `tests/sim/combat.test.ts` 9/9, `tests/sim/boons.test.ts` 8/8).
-- **Lint / Build Status:** `npm run typecheck` (`tsc --noEmit`) -> 0 errors; `npm run lint` (`eslint .`) -> 0 errors (pure TS `src/sim/**` boundary enforced); `npm run build` (`vite build`) -> succeeded (`dist/` generated); CDP headless Chrome (`1280x720` desktop & `390x844` mobile) -> 0 errors, canvas, touch controls, and `BoonSelectModal` (`<dialog>`) flow verified under SwiftShader WebGL.
-- **Prior Releases / Cycles:** None (git initialized on `main`, `BH-01` implemented on `chore/BH-01-repo-toolchain-scaffold`, `BH-02` implemented on `feat/BH-02-isometric-combat-touch`, `BH-03` implemented on `feat/BH-03-cultivation-boon-engine`; `node -v` -> `v22.23.2`, `npm -v` -> `12.2.0`, `git --version` -> `git version 2.53.0`).
-- **Active Roadmap (Round 1 — Foundation & Vertical Slice):** **3/6 COMPLETED** (`BH-01` `COMPLETED`, `BH-02` `COMPLETED`, `BH-03` `COMPLETED`, `BH-04` `PLANNED`, `BH-05` `PLANNED`, `BH-06` `PLANNED`).
+- **Test Regression Baseline:** `npm test` (Vitest v5.1.2) -> 4 files, 30/30 passing (`tests/sim/loop.test.ts` 8/8, `tests/sim/combat.test.ts` 9/9, `tests/sim/boons.test.ts` 8/8, `tests/sim/ascension.test.ts` 5/5).
+- **Lint / Build Status:** `npm run typecheck` (`tsc --noEmit`) -> 0 errors; `npm run lint` (`eslint .`) -> 0 errors (pure TS `src/sim/**` boundary enforced); `npm run build` (`vite build`) -> succeeded (`dist/` generated in 1.30s); CDP headless Chrome (`1280x720` desktop & `390x844` mobile) -> 0 errors, canvas, `localStorage['break-heaven:save']`, Boss HP bar (`noOverlap: true`), and `BreakthroughModal` (`<dialog>`) ascension to `Azure Spirit Realm` verified under SwiftShader WebGL.
+- **Prior Releases / Cycles:** None (git initialized on `main`, `BH-01` implemented on `chore/BH-01-repo-toolchain-scaffold`, `BH-02` implemented on `feat/BH-02-isometric-combat-touch`, `BH-03` implemented on `feat/BH-03-cultivation-boon-engine`, `BH-04` implemented on `feat/BH-04-world-boss-ascension`; `node -v` -> `v22.23.2`, `npm -v` -> `12.2.0`, `git --version` -> `git version 2.53.0`).
+- **Active Roadmap (Round 1 — Foundation & Vertical Slice):** **4/6 COMPLETED** (`BH-01` `COMPLETED`, `BH-02` `COMPLETED`, `BH-03` `COMPLETED`, `BH-04` `COMPLETED`, `BH-05` `PLANNED`, `BH-06` `PLANNED`).
 
 ---
 
@@ -19,7 +19,7 @@ Tracking Round 1 milestones from [SPEC.md](SPEC.md) under [AGENTS.md](AGENTS.md)
 | **1** | **BH-01** | **Repo, Toolchain & Headless Core Scaffold (Effort: S)** | #1, #2, #3, #4 | `COMPLETED` | `.gitignore`, `package.json`, `tsconfig.json`, `vite.config.ts`, `eslint.config.js`, `index.html`<br>`src/sim/loop.ts`, `src/sim/rng.ts`, `tests/sim/loop.test.ts` | `npm run typecheck`, `npm run lint`, `npm test` (8/8), `npm run build`; branch `chore/BH-01-repo-toolchain-scaffold` |
 | **2** | **BH-02** | **Isometric Movement, Combat Loop & Mobile Touch Controls (Effort: M)** | #4, #5 | `COMPLETED` | `src/sim/iso.ts`, `src/sim/combat.ts`, `src/render/stage.ts`<br>`src/ui/TouchControls.tsx`, `src/ui/App.tsx`, `src/platform/input.ts`, `tests/sim/combat.test.ts` | `npm run typecheck`, `npm run lint`, `npm test` (17/17), `npm run build`, CDP desktop/mobile check; branch `feat/BH-02-isometric-combat-touch` |
 | **3** | **BH-03** | **Cultivation Boon Engine (Seniors, Artifacts & Forbidden Techniques) (Effort: M)** | — | `COMPLETED` | `src/sim/boons/engine.ts`, `src/sim/boons/types.ts`, `src/data/worlds/mortal-realm/boons.ts`<br>`src/ui/BoonSelectModal.tsx`, `tests/sim/boons.test.ts` | `npm run typecheck`, `npm run lint`, `npm test` (25/25), `npm run build`, CDP modal check; branch `feat/BH-03-cultivation-boon-engine` |
-| **4** | **BH-04** | **Chamber Run Loop, World-Limit Boss & World Ascension (Effort: M)** | — | `PLANNED` | `src/sim/state/types.ts`, `src/sim/world/run.ts`, `src/platform/storage.ts`<br>`src/data/worlds/mortal-realm/index.ts`, `src/data/worlds/azure-spirit-realm/index.ts`, `tests/sim/ascension.test.ts` | `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`; branch `feat/BH-04-world-boss-ascension` |
+| **4** | **BH-04** | **Chamber Run Loop, World-Limit Boss & World Ascension (Effort: M)** | — | `COMPLETED` | `src/sim/state/types.ts`, `src/sim/world/run.ts`, `src/platform/storage.ts`<br>`src/data/worlds/index.ts`, `src/data/worlds/mortal-realm/index.ts`, `src/data/worlds/azure-spirit-realm/index.ts`, `src/ui/BreakthroughModal.tsx`, `tests/sim/ascension.test.ts` | `npm run typecheck`, `npm run lint`, `npm test` (30/30), `npm run build`, CDP boss/ascension check; branch `feat/BH-04-world-boss-ascension` |
 | **5** | **BH-05** | **Reactive World Narrative & Dialogue Queue (Effort: S)** | — | `PLANNED` | `src/sim/narrative/queue.ts`, `src/data/worlds/mortal-realm/dialogue.ts`<br>`src/ui/DialogueOverlay.tsx`, `tests/sim/narrative.test.ts` | `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`; branch `feat/BH-05-reactive-narrative-queue` |
 | **6** | **BH-06** | **Mobile Browser Polish, PWA Packaging & Playtest Readiness (Effort: S)** | #4 | `PLANNED` | `public/manifest.webmanifest`, `src/platform/audio.ts`<br>`src/sim/combat.ts` (input buffer & auto-aim assist), `docs/mobile-playtest-checklist.md` | `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` + end-to-end vertical slice check; branch `feat/BH-06-mobile-pwa-polish` |
 
@@ -58,13 +58,14 @@ Tracking Round 1 milestones from [SPEC.md](SPEC.md) under [AGENTS.md](AGENTS.md)
 - **Verified Summary:** `npm run typecheck` (0 errors), `npm run lint` (0 errors), `npm test` (3 files, 25/25 passing), `npm run build` (`dist/` bundle generated), and headless Chrome CDP check (`1280x720` desktop & `390x844` mobile) verifying Wave 1 clear -> `<dialog>` `BoonSelectModal` with 3 archetypes, `Esc` guard, mobile layout fit, and Wave 2 resume (0 console/page errors).
 
 ### Work Package 4: BH-04 — Chamber Run Loop, World-Limit Boss & World Ascension
-- **Status:** [ ] **PLANNED** (Priority 4 • Effort: M • Branch: `feat/BH-04-world-boss-ascension`)
+- **Status:** [x] **COMPLETED** (Priority 4 • Effort: M • Branch: `feat/BH-04-world-boss-ascension`)
 - **Tasks**:
-  - [ ] Implement 3-layer state model (`RunState`, `WorldState`, `DaoMetaState`) and versioned `localStorage` persistence adapter (`src/platform/storage.ts`)
-  - [ ] Package first World Pack (`src/data/worlds/mortal-realm/`) with chamber sequence, enemy waves, local reward pool, and multi-phase World-Limit Guardian Boss
-  - [ ] Implement death reset (wipe `RunState`, preserve `DaoMetaState` & world flags) and breakthrough/ascension transition upon defeating the World-Limit Boss
-  - [ ] Add second pluggable World Pack (`src/data/worlds/azure-spirit-realm/`) to prove multi-world travel works purely through data packs without engine rewrites
-  - [ ] Add unit tests in `tests/sim/ascension.test.ts` covering persistence round-trips, death reset invariants, and world-to-world ascension state transitions
+  - [x] Implement 3-layer state model (`RunState`, `WorldState`, `DaoMetaState`) and versioned `localStorage` persistence adapter (`src/platform/storage.ts`)
+  - [x] Package first World Pack (`src/data/worlds/mortal-realm/`) with chamber sequence, enemy waves, local reward pool, and multi-phase World-Limit Guardian Boss
+  - [x] Implement death reset (wipe `RunState`, preserve `DaoMetaState` & world flags) and breakthrough/ascension transition upon defeating the World-Limit Boss
+  - [x] Add second pluggable World Pack (`src/data/worlds/azure-spirit-realm/`) to prove multi-world travel works purely through data packs without engine rewrites
+  - [x] Add unit tests in `tests/sim/ascension.test.ts` covering persistence round-trips, death reset invariants, and world-to-world ascension state transitions
+- **Verified Summary:** `npm run typecheck` (0 errors), `npm run lint` (0 errors), `npm test` (4 files, 30/30 passing), `npm run build` (`dist/` bundle generated), and headless Chrome CDP check (`1280x720` desktop & `390x844` mobile) verifying `localStorage` persistence, Boss HP bar layout (`noOverlap: true`), native `<dialog>` `BreakthroughModal` (`Esc` guard), and ascension to `Azure Spirit Realm` (`Asc 1`, 0 console/page errors).
 
 ### Work Package 5: BH-05 — Reactive World Narrative & Dialogue Queue
 - **Status:** [ ] **PLANNED** (Priority 5 • Effort: S • Branch: `feat/BH-05-reactive-narrative-queue`)

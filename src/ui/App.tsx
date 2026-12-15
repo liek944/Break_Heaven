@@ -1,18 +1,37 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { MORTAL_REALM_BOONS, MORTAL_REALM_SYNERGIES } from '../data/worlds/mortal-realm/boons';
+import { WORLD_PACKS } from '../data/worlds';
 import { createInputController, type ActionName, type InputController } from '../platform/input';
+import { createSaveStorage, type SaveStorage } from '../platform/storage';
 import { mountStage, type IsometricStage } from '../render/stage';
-import type { BoonRewardOffer, SynergyTag } from '../sim/boons/types';
-import { createCombatSim, type CombatSim } from '../sim/combat';
+import type { BoonRewardOffer, SynergyDefinition, SynergyTag } from '../sim/boons/types';
 import { createFixedTimestepLoop } from '../sim/loop';
+import type { RunStatus, WorldPack } from '../sim/state/types';
+import { createWorldRun, type WorldRun, type WorldRunSnapshot } from '../sim/world/run';
 import { BoonSelectModal } from './BoonSelectModal';
+import { BreakthroughModal } from './BreakthroughModal';
 import { TouchControls } from './TouchControls';
+
+interface BossHudState {
+  name: string;
+  title: string;
+  hp: number;
+  maxHp: number;
+  phase: number;
+  phaseCount: number;
+  phaseName: string;
+}
 
 interface HudSnapshot {
   hp: number;
   maxHp: number;
-  alive: boolean;
-  wave: number;
+  status: RunStatus;
+  worldId: string;
+  worldName: string;
+  nextWorldName: string | null;
+  chamberIndex: number;
+  chamberCount: number;
+  chamberName: string;
+  bossDefName: string;
   kills: number;
   fps: number;
   boonCount: number;
@@ -21,6 +40,13 @@ interface HudSnapshot {
   activeTags: readonly SynergyTag[];
   qiDeviation: number;
   pendingReward: BoonRewardOffer | null;
+  synergies: readonly SynergyDefinition[];
+  daoInsight: number;
+  ascensionCount: number;
+  totalDeaths: number;
+  lastKiller: string | null;
+  unlockedWorldIds: readonly string[];
+  boss: BossHudState | null;
   cooldowns: {
     dash: number;
     technique: number;
@@ -28,17 +54,71 @@ interface HudSnapshot {
   };
 }
 
+function buildHudSnapshot(snap: WorldRunSnapshot, pack: WorldPack, fps: number): HudSnapshot {
+  const activeBoss = snap.combat.enemies.find((e) => e.kind === 'boss');
+  return {
+    hp: Math.ceil(snap.run.hp),
+    maxHp: snap.run.maxHp,
+    status: snap.run.status,
+    worldId: snap.world.id,
+    worldName: snap.world.name,
+    nextWorldName: snap.world.nextWorldName,
+    chamberIndex: snap.world.chamberIndex,
+    chamberCount: snap.world.chamberCount,
+    chamberName: snap.world.chamberName,
+    bossDefName: pack.boss.name,
+    kills: snap.run.kills,
+    fps,
+    boonCount: snap.combat.boons.equipped.reduce((sum, b) => sum + b.stacks, 0),
+    activeSynergyNames: snap.combat.boons.activeSynergies.map((s) => s.name),
+    activeSynergyIds: snap.combat.boons.activeSynergies.map((s) => s.id),
+    activeTags: snap.combat.boons.tags,
+    qiDeviation: snap.run.qiDeviation,
+    pendingReward: snap.combat.pendingReward,
+    synergies: pack.synergies,
+    daoInsight: snap.daoMeta.daoInsight,
+    ascensionCount: snap.daoMeta.ascensionCount,
+    totalDeaths: snap.daoMeta.totalDeaths,
+    lastKiller: snap.daoMeta.lastKiller,
+    unlockedWorldIds: snap.daoMeta.unlockedWorldIds,
+    boss: activeBoss
+      ? {
+          name: activeBoss.bossName ?? pack.boss.name,
+          title: snap.world.bossTitle ?? pack.boss.title,
+          hp: Math.ceil(activeBoss.hp),
+          maxHp: activeBoss.maxHp,
+          phase: activeBoss.bossPhase ?? 1,
+          phaseCount: activeBoss.bossPhaseCount ?? pack.boss.phases.length,
+          phaseName: activeBoss.bossPhaseName ?? '',
+        }
+      : null,
+    cooldowns: {
+      dash: snap.combat.player.dashCooldown,
+      technique: snap.combat.player.techniqueCooldown,
+      artifact: snap.combat.player.artifactCooldown,
+    },
+  };
+}
+
 export function App() {
   const hostRef = useRef<HTMLDivElement | null>(null);
-  const simRef = useRef<CombatSim | null>(null);
+  const runRef = useRef<WorldRun | null>(null);
+  const storageRef = useRef<SaveStorage | null>(null);
   const inputRef = useRef<InputController | null>(null);
   const stageRef = useRef<IsometricStage | null>(null);
+  const fpsRef = useRef(60);
 
   const [hud, setHud] = useState<HudSnapshot>({
     hp: 100,
     maxHp: 100,
-    alive: true,
-    wave: 1,
+    status: 'playing',
+    worldId: WORLD_PACKS[0]!.id,
+    worldName: WORLD_PACKS[0]!.name,
+    nextWorldName: WORLD_PACKS[1]?.name ?? null,
+    chamberIndex: 0,
+    chamberCount: WORLD_PACKS[0]!.chambers.length,
+    chamberName: WORLD_PACKS[0]!.chambers[0]!.name,
+    bossDefName: WORLD_PACKS[0]!.boss.name,
     kills: 0,
     fps: 60,
     boonCount: 0,
@@ -47,6 +127,13 @@ export function App() {
     activeTags: [],
     qiDeviation: 0,
     pendingReward: null,
+    synergies: WORLD_PACKS[0]!.synergies,
+    daoInsight: 0,
+    ascensionCount: 0,
+    totalDeaths: 0,
+    lastKiller: null,
+    unlockedWorldIds: [WORLD_PACKS[0]!.id],
+    boss: null,
     cooldowns: { dash: 0, technique: 0, artifact: 0 },
   });
 
@@ -54,28 +141,39 @@ export function App() {
     const host = hostRef.current;
     if (!host) return;
 
-    const sim = createCombatSim({
+    const storage = createSaveStorage();
+    const run = createWorldRun({
+      worlds: WORLD_PACKS,
+      initialSave: storage.load(),
       seed: 10801,
-      boonPool: MORTAL_REALM_BOONS,
-      synergyPool: MORTAL_REALM_SYNERGIES,
+      onPersist: (save) => {
+        storage.save(save);
+      },
     });
     const input = createInputController();
     const loop = createFixedTimestepLoop();
     const stage = mountStage(host);
 
-    simRef.current = sim;
+    storageRef.current = storage;
+    runRef.current = run;
     inputRef.current = input;
     stageRef.current = stage;
+    setHud(buildHudSnapshot(run.getSnapshot(), run.getActiveWorldPack(), 60));
 
     let rafId = 0;
     let lastNow = performance.now();
     let lastHudSync = 0;
     let lastHp = -1;
-    let lastWave = -1;
+    let lastWorldId = '';
+    let lastChamberIndex = -1;
     let lastKills = -1;
-    let lastAlive = true;
+    let lastStatus: RunStatus = 'playing';
     let lastBoonCount = -1;
     let lastRewardWave = -1;
+    let lastInsight = -1;
+    let lastAscension = -1;
+    let lastBossHp = -1;
+    let lastBossPhase = -1;
     let fpsSmoothed = 60;
 
     function frame(now: number): void {
@@ -85,55 +183,52 @@ export function App() {
       if (deltaMs > 0 && deltaMs < 250) {
         const instFps = 1000 / deltaMs;
         fpsSmoothed = fpsSmoothed * 0.9 + instFps * 0.1;
+        fpsRef.current = Math.round(fpsSmoothed);
       }
 
-      if (sim.getSnapshot().pendingReward === null) {
+      if (run.getSnapshot().run.status === 'playing') {
         loop.advance(deltaMs, (info) => {
-          sim.step(input.consume(), info.dt);
+          run.step(input.consume(), info.dt);
         });
       }
 
-      const snap = sim.getSnapshot();
-      stage.render(snap);
+      const snap = run.getSnapshot();
+      const pack = run.getActiveWorldPack();
+      stage.render(snap.combat, pack.palette);
 
-      const boonCount = snap.boons.equipped.reduce((sum, b) => sum + b.stacks, 0);
-      const rewardWave = snap.pendingReward ? snap.pendingReward.waveCleared : -1;
+      const boonCount = snap.combat.boons.equipped.reduce((sum, b) => sum + b.stacks, 0);
+      const rewardWave = snap.combat.pendingReward ? snap.combat.pendingReward.waveCleared : -1;
+      const activeBoss = snap.combat.enemies.find((e) => e.kind === 'boss');
+      const bossHp = activeBoss ? Math.ceil(activeBoss.hp) : -1;
+      const bossPhase = activeBoss?.bossPhase ?? -1;
 
       const stateChanged =
-        snap.player.hp !== lastHp ||
-        snap.wave !== lastWave ||
-        snap.kills !== lastKills ||
-        snap.player.alive !== lastAlive ||
+        snap.run.hp !== lastHp ||
+        snap.world.id !== lastWorldId ||
+        snap.world.chamberIndex !== lastChamberIndex ||
+        snap.run.kills !== lastKills ||
+        snap.run.status !== lastStatus ||
         boonCount !== lastBoonCount ||
-        rewardWave !== lastRewardWave;
+        rewardWave !== lastRewardWave ||
+        snap.daoMeta.daoInsight !== lastInsight ||
+        snap.daoMeta.ascensionCount !== lastAscension ||
+        bossHp !== lastBossHp ||
+        bossPhase !== lastBossPhase;
 
       if (stateChanged || now - lastHudSync >= 66) {
         lastHudSync = now;
-        lastHp = snap.player.hp;
-        lastWave = snap.wave;
-        lastKills = snap.kills;
-        lastAlive = snap.player.alive;
+        lastHp = snap.run.hp;
+        lastWorldId = snap.world.id;
+        lastChamberIndex = snap.world.chamberIndex;
+        lastKills = snap.run.kills;
+        lastStatus = snap.run.status;
         lastBoonCount = boonCount;
         lastRewardWave = rewardWave;
-        setHud({
-          hp: Math.ceil(snap.player.hp),
-          maxHp: snap.player.maxHp,
-          alive: snap.player.alive,
-          wave: snap.wave,
-          kills: snap.kills,
-          fps: Math.round(fpsSmoothed),
-          boonCount,
-          activeSynergyNames: snap.boons.activeSynergies.map((s) => s.name),
-          activeSynergyIds: snap.boons.activeSynergies.map((s) => s.id),
-          activeTags: snap.boons.tags,
-          qiDeviation: snap.boons.qiDeviation,
-          pendingReward: snap.pendingReward,
-          cooldowns: {
-            dash: snap.player.dashCooldown,
-            technique: snap.player.techniqueCooldown,
-            artifact: snap.player.artifactCooldown,
-          },
-        });
+        lastInsight = snap.daoMeta.daoInsight;
+        lastAscension = snap.daoMeta.ascensionCount;
+        lastBossHp = bossHp;
+        lastBossPhase = bossPhase;
+        setHud(buildHudSnapshot(snap, pack, fpsRef.current));
       }
 
       rafId = window.requestAnimationFrame(frame);
@@ -145,10 +240,15 @@ export function App() {
       window.cancelAnimationFrame(rafId);
       input.dispose();
       stage.destroy();
-      simRef.current = null;
+      runRef.current = null;
+      storageRef.current = null;
       inputRef.current = null;
       stageRef.current = null;
     };
+  }, []);
+
+  const syncHud = useCallback((run: WorldRun) => {
+    setHud(buildHudSnapshot(run.getSnapshot(), run.getActiveWorldPack(), fpsRef.current));
   }, []);
 
   const handleTouchMove = useCallback((x: number, y: number) => {
@@ -160,30 +260,42 @@ export function App() {
   }, []);
 
   const handleRestart = useCallback(() => {
+    const run = runRef.current;
+    if (!run) return;
     inputRef.current?.consume();
-    simRef.current?.reset();
-  }, []);
+    run.restartAfterDeath();
+    syncHud(run);
+  }, [syncHud]);
 
-  const handleSelectBoon = useCallback((boonId: string) => {
-    const sim = simRef.current;
-    if (!sim) return;
-    if (sim.chooseBoon(boonId)) {
+  const handleSelectBoon = useCallback(
+    (boonId: string) => {
+      const run = runRef.current;
+      if (!run) return;
+      if (run.chooseBoon(boonId)) {
+        inputRef.current?.consume();
+        syncHud(run);
+      }
+    },
+    [syncHud],
+  );
+
+  const handleAscend = useCallback(() => {
+    const run = runRef.current;
+    if (!run) return;
+    if (run.ascendToNextWorld()) {
       inputRef.current?.consume();
-      const snap = sim.getSnapshot();
-      setHud((prev) => ({
-        ...prev,
-        hp: Math.ceil(snap.player.hp),
-        maxHp: snap.player.maxHp,
-        wave: snap.wave,
-        boonCount: snap.boons.equipped.reduce((sum, b) => sum + b.stacks, 0),
-        activeSynergyNames: snap.boons.activeSynergies.map((s) => s.name),
-        activeSynergyIds: snap.boons.activeSynergies.map((s) => s.id),
-        activeTags: snap.boons.tags,
-        qiDeviation: snap.boons.qiDeviation,
-        pendingReward: snap.pendingReward,
-      }));
+      syncHud(run);
     }
-  }, []);
+  }, [syncHud]);
+
+  const handleReturnMortal = useCallback(() => {
+    const run = runRef.current;
+    if (!run) return;
+    if (run.travelToWorld('mortal-realm')) {
+      inputRef.current?.consume();
+      syncHud(run);
+    }
+  }, [syncHud]);
 
   const handleStagePointerDown = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'touch') return;
@@ -200,6 +312,9 @@ export function App() {
   }, []);
 
   const hpPct = Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100));
+  const bossHpPct = hud.boss
+    ? Math.max(0, Math.min(100, (hud.boss.hp / Math.max(1, hud.boss.maxHp)) * 100))
+    : 0;
 
   return (
     <main className="bh-shell" onContextMenu={(e) => e.preventDefault()}>
@@ -223,9 +338,16 @@ export function App() {
         </div>
 
         <div className="bh-hud-stats">
-          <span className="bh-badge">Wave {hud.wave}</span>
+          <span className="bh-badge bh-realm-badge">{hud.worldName}</span>
+          <span className="bh-badge">
+            Chamber {hud.chamberIndex + 1}/{hud.chamberCount}
+          </span>
           <span className="bh-badge">Foes {hud.kills}</span>
           <span className="bh-badge">Boons {hud.boonCount}</span>
+          <span className="bh-badge bh-insight-badge">Insight {hud.daoInsight}</span>
+          {hud.ascensionCount > 0 && (
+            <span className="bh-badge bh-ascension-badge">Asc {hud.ascensionCount}</span>
+          )}
           {hud.activeSynergyNames.length > 0 && (
             <span className="bh-badge bh-synergy-badge" title={hud.activeSynergyNames.join(', ')}>
               Resonance {hud.activeSynergyNames.length}
@@ -239,6 +361,26 @@ export function App() {
             Reset
           </button>
         </div>
+
+        {hud.boss && (
+          <div className="bh-boss-row">
+            <section className="bh-boss-bar" aria-label={hud.boss.name}>
+              <div className="bh-boss-head">
+                <div>
+                  <strong className="bh-boss-name">{hud.boss.name}</strong>
+                  <span className="bh-boss-title">{hud.boss.title}</span>
+                </div>
+                <span className="bh-boss-phase">
+                  Phase {hud.boss.phase}/{hud.boss.phaseCount}
+                  {hud.boss.phaseName ? ` · ${hud.boss.phaseName}` : ''}
+                </span>
+              </div>
+              <div className="bh-boss-track">
+                <div className="bh-boss-fill" style={{ width: `${bossHpPct}%` }} />
+              </div>
+            </section>
+          </div>
+        )}
       </header>
 
       <div className="bh-controls-hint">
@@ -255,16 +397,33 @@ export function App() {
         offer={hud.pendingReward}
         activeTags={hud.activeTags}
         activeSynergyIds={hud.activeSynergyIds}
-        synergies={MORTAL_REALM_SYNERGIES}
+        synergies={hud.synergies}
         onSelect={handleSelectBoon}
       />
 
-      {!hud.alive && (
+      <BreakthroughModal
+        open={hud.status === 'breakthrough'}
+        worldName={hud.worldName}
+        bossName={hud.bossDefName}
+        nextWorldName={hud.nextWorldName}
+        daoInsight={hud.daoInsight}
+        ascensionCount={hud.ascensionCount}
+        onAscend={handleAscend}
+        onRestartRealm={handleRestart}
+        onReturnMortal={handleReturnMortal}
+      />
+
+      {hud.status === 'dead' && (
         <section className="bh-defeat-overlay" role="dialog" aria-label="Defeat">
           <div className="bh-defeat-card">
             <h2>Qi Shattered</h2>
             <p>
-              Fell on Wave {hud.wave} · {hud.kills} foes vanquished
+              Fell in {hud.worldName} · Chamber {hud.chamberIndex + 1}/{hud.chamberCount}
+              {hud.lastKiller ? ` · Slain by ${hud.lastKiller}` : ''}
+            </p>
+            <p className="bh-defeat-meta">
+              Dao Insight {hud.daoInsight} · Deaths {hud.totalDeaths} · Realms{' '}
+              {hud.unlockedWorldIds.length}
             </p>
             <button type="button" className="bh-rise-btn" onClick={handleRestart}>
               Rise Again

@@ -91,6 +91,8 @@ body,
 
 .bh-hud-stats {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 6px;
   pointer-events: auto;
@@ -547,4 +549,160 @@ dialog::backdrop {
 .bh-boon-keyhint {
   font-size: 11px;
   color: rgba(243, 234, 216, 0.55);
+}
+
+.bh-realm-badge {
+  border-color: rgba(217, 178, 95, 0.55);
+  color: #f6dc9b;
+}
+
+.bh-insight-badge {
+  border-color: rgba(98, 212, 255, 0.55);
+  color: #b7ebff;
+}
+
+.bh-ascension-badge {
+  border-color: rgba(242, 198, 90, 0.72);
+  color: #ffe399;
+}
+
+.bh-boss-row {
+  flex: 0 0 100%;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.bh-boss-bar {
+  width: min(520px, 100%);
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(242, 198, 90, 0.65);
+  background: rgba(16, 12, 18, 0.84);
+  backdrop-filter: blur(5px);
+  pointer-events: none;
+}
+
+.bh-boss-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.bh-boss-name {
+  display: block;
+  font-size: 14px;
+  color: #ffe29a;
+}
+
+.bh-boss-title {
+  display: block;
+  font-size: 11px;
+  color: rgba(243, 234, 216, 0.7);
+}
+
+.bh-boss-phase {
+  font-size: 11px;
+  font-weight: 700;
+  color: #ff9f8e;
+  white-space: nowrap;
+}
+
+.bh-boss-track {
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.bh-boss-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #b8293b, #f09c42);
+  transition: width 80ms linear;
+}
+
+.bh-defeat-meta {
+  font-size: 12px;
+  color: #9be8d2;
+}
+
+.bh-breakthrough-dialog {
+  margin: auto;
+  padding: 0;
+  border: 1px solid rgba(242, 198, 90, 0.72);
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(22, 26, 40, 0.98), rgba(11, 13, 22, 0.98));
+  color: #f6eedb;
+  width: min(520px, calc(100vw - 24px - var(--safe-left) - var(--safe-right)));
+  max-height: calc(100dvh - 28px - var(--safe-top) - var(--safe-bottom));
+  overflow-y: auto;
+  touch-action: pan-y;
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.75);
+}
+
+.bh-breakthrough-panel {
+  padding: 24px 20px;
+  text-align: center;
+}
+
+.bh-breakthrough-kicker {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #79e2ff;
+}
+
+.bh-breakthrough-title {
+  margin: 0 0 10px;
+  font-size: clamp(22px, 4vw, 28px);
+  color: #ffd978;
+}
+
+.bh-breakthrough-copy {
+  margin: 0 0 16px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #e6dcc7;
+}
+
+.bh-breakthrough-stats {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.bh-breakthrough-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bh-ascend-btn,
+.bh-return-btn {
+  appearance: none;
+  font: inherit;
+  font-weight: 700;
+  padding: 12px 18px;
+  border-radius: 10px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.bh-ascend-btn {
+  border: 1px solid #ffd978;
+  background: linear-gradient(180deg, #2b8399, #1b4f6e);
+  color: #fbf5e6;
+}
+
+.bh-return-btn {
+  border: 1px solid rgba(217, 178, 95, 0.55);
+  background: rgba(25, 25, 34, 0.9);
+  color: #f0dfb6;
 }

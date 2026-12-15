@@ -1,8 +1,8 @@
 # Break Heaven — Architecture, Audit & Hardening Specification
-**Updated:** 2026-12-13 (Round 1 BH-03 completed; 3/6 milestones completed)  
-**Baseline Verified:** `npm run typecheck` -> 0 errors; `npm run lint` -> 0 errors (ESLint `src/sim/**` isolation verified); `npm test` -> 3 files, 25/25 passing (`tests/sim/loop.test.ts` 8/8, `tests/sim/combat.test.ts` 9/9, `tests/sim/boons.test.ts` 8/8); `npm run build` -> Vite 8.4.2 bundle succeeded; CDP headless Chrome check (`1280x720` desktop & `390x844` mobile) -> 0 console/page errors, canvas mounted, Wave 1 clear -> `BoonSelectModal` (`<dialog>`) opened with 3 archetypes, `Esc` blocked, choice `1` selected -> Wave 2 resumed (`Boons 1`) under SwiftShader CPU WebGL; `node -v` -> `v22.23.2`; `npm -v` -> `12.2.0`; `git --version` -> `git version 2.53.0`; `pnpm -v` -> `pnpm: command not found`; `bun -v` -> `bun: command not found`  
+**Updated:** 2026-12-15 (Round 1 BH-04 completed; 4/6 milestones completed)  
+**Baseline Verified:** `npm run typecheck` -> 0 errors; `npm run lint` -> 0 errors (ESLint `src/sim/**` isolation verified); `npm test` -> 4 files, 30/30 passing (`tests/sim/loop.test.ts` 8/8, `tests/sim/combat.test.ts` 9/9, `tests/sim/boons.test.ts` 8/8, `tests/sim/ascension.test.ts` 5/5); `npm run build` -> Vite 8.4.2 bundle succeeded (1.30s); CDP headless Chrome check (`1280x720` desktop & `390x844` mobile) -> 0 console/page errors, canvas mounted, `localStorage['break-heaven:save']` (`schemaVersion: 1`), Boss HP bar (`noOverlap: true`), `BreakthroughModal` (`Esc` blocked) -> ascended to `Azure Spirit Realm` (`Asc 1`) with `docOverflowX: false`; `node -v` -> `v22.23.2`; `npm -v` -> `12.2.0`; `git --version` -> `git version 2.53.0`; `pnpm -v` -> `pnpm: command not found`; `bun -v` -> `bun: command not found`  
 **Prior Releases / Cycles:** None (greenfield repository)  
-**Active Roadmap:** Round 1 — Foundation & Vertical Slice (`BH-01` through `BH-06`, `3/6 COMPLETED`)
+**Active Roadmap:** Round 1 — Foundation & Vertical Slice (`BH-01` through `BH-06`, `4/6 COMPLETED`)
 
 ---
 
@@ -23,12 +23,13 @@
 | `src/sim/` | Pure TypeScript 60 Hz fixed-timestep headless simulation (`loop.ts`, `rng.ts`, `iso.ts`, `combat.ts`); zero `pixi.js`, `react`, `react-dom`, or DOM global imports; deterministic via injectable seeded RNG. |
 | `src/sim/boons/` | Event-driven modifier and synergy-tag engine (`types.ts`, `engine.ts`: `onAttack`, `onDash`, `onHit`, `onKill`, `onCast`, `onTakeDamage`) covering Senior Cultivator blessings, Ancient Spirit Artifacts, and Forbidden Techniques with drawback hooks. |
 | `src/sim/narrative/` | *(Planned — not yet created on disk)* Condition-gated, priority-ordered reactive dialogue queue evaluated against persistent run/world history flags and `once` deduplication. |
-| `src/sim/state/` | *(Planned — not yet created on disk)* Three-layer state separation (`RunState`, `WorldState`, `DaoMetaState`) isolating per-run reset from realm progress and cross-world Dao meta-progression. |
-| `src/data/worlds/` | Pluggable data-driven World Packs (`mortal-realm/boons.ts` starter boons & resonances; planned: full biome config, enemy roster, chamber pool, World-Limit Boss, dialogue entries) enabling world-to-world ascension without core engine rewrites. |
-| `src/render/` | PixiJS v8 2D isometric renderer (`stage.ts`: 2:1 projection, Y-depth sorting, slash arcs, telegraphs, hit-flash, camera follow/shake) strictly consuming read-only simulation snapshots. |
-| `src/ui/` | React + HTML/CSS overlay (`App.tsx` game loop & HUD, `TouchControls.tsx` floating thumbstick + action cluster, `BoonSelectModal.tsx` native `<dialog>` reward cards; planned: portrait dialogue box, realm breakthrough/ascension UI). |
-| `src/platform/` | Normalized touch + keyboard/mouse input mapper (`input.ts`); planned: versioned `localStorage` persistence adapter, Web Audio unlock/SFX hooks, and future PWA/Capacitor bridge. |
-| `tests/` | Vitest unit and determinism tests (`tests/sim/loop.test.ts`, `tests/sim/combat.test.ts`, `tests/sim/boons.test.ts`; planned: narrative selection and state ascension invariants). |
+| `src/sim/state/` | Three-layer state separation (`types.ts`: `RunState`, `WorldState`, `DaoMetaState`, `WorldPack`, `PersistedSaveData`) isolating per-run reset from realm progress and cross-world Dao meta-progression. |
+| `src/sim/world/` | Chamber run orchestrator (`run.ts`: chamber progression, multi-phase World-Limit Boss spawning, death reset, world travel, and data-driven ascension). |
+| `src/data/worlds/` | Pluggable data-driven World Packs (`index.ts`, `mortal-realm/`, `azure-spirit-realm/` with palettes, chamber encounters, scaled foes, multi-phase bosses, boons, and resonances) enabling world-to-world ascension without core engine rewrites. |
+| `src/render/` | PixiJS v8 2D isometric renderer (`stage.ts`: 2:1 projection, Y-depth sorting, slash arcs, telegraphs, hit-flash, boss visuals, world palette swapping, camera follow/shake) strictly consuming read-only simulation snapshots. |
+| `src/ui/` | React + HTML/CSS overlay (`App.tsx` world-run loop & Boss/Meta HUD, `TouchControls.tsx` floating thumbstick + action cluster, `BoonSelectModal.tsx` native `<dialog>` reward cards, `BreakthroughModal.tsx` native `<dialog>` realm ascension overlay; planned: portrait dialogue box). |
+| `src/platform/` | Normalized touch + keyboard/mouse input mapper (`input.ts`) and versioned `localStorage` persistence adapter (`storage.ts`); planned: Web Audio unlock/SFX hooks and future PWA/Capacitor bridge. |
+| `tests/` | Vitest unit and determinism tests (`tests/sim/loop.test.ts`, `tests/sim/combat.test.ts`, `tests/sim/boons.test.ts`, `tests/sim/ascension.test.ts`; planned: narrative selection). |
 
 ---
 
@@ -96,7 +97,7 @@
 | **1** | **BH-01** | **Repo, Toolchain & Headless Core Scaffold** | #1, #2, #3, #4 | S | `COMPLETED` | `chore/BH-01-repo-toolchain-scaffold` |
 | **2** | **BH-02** | **Isometric Movement, Combat Loop & Mobile Touch Controls** | #4, #5 | M | `COMPLETED` | `feat/BH-02-isometric-combat-touch` |
 | **3** | **BH-03** | **Cultivation Boon Engine (Seniors, Artifacts & Forbidden Techniques)** | — | M | `COMPLETED` | `feat/BH-03-cultivation-boon-engine` |
-| **4** | **BH-04** | **Chamber Run Loop, World-Limit Boss & World Ascension** | — | M | `PLANNED` | `feat/BH-04-world-boss-ascension` |
+| **4** | **BH-04** | **Chamber Run Loop, World-Limit Boss & World Ascension** | — | M | `COMPLETED` | `feat/BH-04-world-boss-ascension` |
 | **5** | **BH-05** | **Reactive World Narrative & Dialogue Queue** | — | S | `PLANNED` | `feat/BH-05-reactive-narrative-queue` |
 | **6** | **BH-06** | **Mobile Browser Polish, PWA Packaging & Playtest Readiness** | #4 | S | `PLANNED` | `feat/BH-06-mobile-pwa-polish` |
 
@@ -128,11 +129,13 @@ Verified BH-02 deliverables: `npm run typecheck` (0 errors), `npm run lint` (0 e
 Verified BH-03 deliverables: `npm run typecheck` (0 errors), `npm run lint` (0 errors, pure TS `src/sim/` verified), `npm test` (3 files, 25/25 passing including `tests/sim/boons.test.ts` 8/8), `npm run build` (`dist/` bundle built in 1.81s), and headless Chrome CDP verification (`1280x720` desktop & `390x844` mobile) confirming Wave 1 clear -> native `<dialog>` `BoonSelectModal` with 3 archetypes, `Esc` blocked, mobile viewport fit (`docOverflowX: false`), and Wave 2 progression after choice selection with 0 console/page errors.
 
 ### BH-04: Chamber Run Loop, World-Limit Boss & World Ascension
-- [ ] Implement 3-layer state model (`RunState`, `WorldState`, `DaoMetaState`) and versioned `localStorage` persistence adapter (`src/platform/storage.ts`)
-- [ ] Package first World Pack (`src/data/worlds/mortal-realm/`) with chamber sequence, enemy waves, local reward pool, and multi-phase World-Limit Guardian Boss
-- [ ] Implement death reset (wipe `RunState`, preserve `DaoMetaState` & world flags) and breakthrough/ascension transition upon defeating the World-Limit Boss
-- [ ] Add second pluggable World Pack (`src/data/worlds/azure-spirit-realm/`) to prove multi-world travel works purely through data packs without engine rewrites
-- [ ] Add unit tests in `tests/sim/ascension.test.ts` covering persistence round-trips, death reset invariants, and world-to-world ascension state transitions
+- [x] Implement 3-layer state model (`RunState`, `WorldState`, `DaoMetaState`) and versioned `localStorage` persistence adapter (`src/platform/storage.ts`)
+- [x] Package first World Pack (`src/data/worlds/mortal-realm/`) with chamber sequence, enemy waves, local reward pool, and multi-phase World-Limit Guardian Boss
+- [x] Implement death reset (wipe `RunState`, preserve `DaoMetaState` & world flags) and breakthrough/ascension transition upon defeating the World-Limit Boss
+- [x] Add second pluggable World Pack (`src/data/worlds/azure-spirit-realm/`) to prove multi-world travel works purely through data packs without engine rewrites
+- [x] Add unit tests in `tests/sim/ascension.test.ts` covering persistence round-trips, death reset invariants, and world-to-world ascension state transitions
+
+Verified BH-04 deliverables: `npm run typecheck` (0 errors), `npm run lint` (0 errors, pure TS `src/sim/` verified), `npm test` (4 files, 30/30 passing including `tests/sim/ascension.test.ts` 5/5), `npm run build` (`dist/` bundle built in 1.30s), and headless Chrome CDP verification (`1280x720` desktop & `390x844` mobile) confirming `localStorage['break-heaven:save']` (`schemaVersion: 1`), Boss HP bar (`noOverlap: true`), native `<dialog>` `BreakthroughModal` (`Esc` blocked), and realm ascension to `Azure Spirit Realm` (`Asc 1`) with `docOverflowX: false` and 0 console/page errors.
 
 ### BH-05: Reactive World Narrative & Dialogue Queue
 - [ ] Implement condition-gated, priority-ordered dialogue selector (`src/sim/narrative/queue.ts`) with `once` flags evaluated against persistent run/world history

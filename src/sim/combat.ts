@@ -15,7 +15,9 @@ import {
 } from './iso';
 import { createSeededRng, type Rng } from './rng';
 
-export type EnemyKind = 'disciple' | 'brute';
+import type { BossDefinition, MinionEnemyKind } from './state/types';
+
+export type EnemyKind = MinionEnemyKind | 'boss';
 export type EnemyAiState = 'chase' | 'telegraph' | 'attack' | 'recover';
 export type SlashKind = 'combo1' | 'combo2' | 'combo3' | 'technique' | 'artifact' | 'boon' | 'enemy';
 
@@ -80,6 +82,11 @@ export interface EnemySnapshot {
   hitArc: number;
   hitRadius: number;
   hitFlashTimer: number;
+  bossId?: string;
+  bossName?: string;
+  bossPhase?: number;
+  bossPhaseCount?: number;
+  bossPhaseName?: string;
 }
 
 export interface CombatSnapshot {
@@ -94,6 +101,7 @@ export interface CombatSnapshot {
   cameraShake: number;
   boons: BoonEngineSnapshot;
   pendingReward: BoonRewardOffer | null;
+  lastDamageSource: string | null;
 }
 
 export interface CombatSimOptions {
@@ -101,6 +109,7 @@ export interface CombatSimOptions {
   rng?: Rng;
   bounds?: ChamberBounds;
   spawnInitialWave?: boolean;
+  autoWaveAdvance?: boolean;
   boonPool?: readonly BoonDefinition[];
   synergyPool?: readonly SynergyDefinition[];
   rewardChoicesCount?: number;
@@ -109,7 +118,11 @@ export interface CombatSimOptions {
 export interface CombatSim {
   step(input: CombatInput, dt: number): void;
   reset(seed?: number): void;
-  spawnEnemy(kind: EnemyKind, x: number, y: number): number;
+  spawnEnemy(kind: MinionEnemyKind, x: number, y: number, scale?: number): number;
+  spawnBoss(boss: BossDefinition, x: number, y: number): number;
+  prepareChamber(chamberNumber: number, opts?: { resetPlayerPos?: boolean; healAmount?: number }): void;
+  openRewardOffer(chamberCleared: number): boolean;
+  setPlayerHp(hp: number): void;
   chooseBoon(boonId: string): boolean;
   equipBoon(boon: BoonDefinition): boolean;
   getSnapshot(): CombatSnapshot;
@@ -162,6 +175,9 @@ interface InternalEnemy {
   hitRadius: number;
   hitFlashTimer: number;
   deadHandled: boolean;
+  damageScale: number;
+  bossDef?: BossDefinition;
+  bossPhaseIndex: number;
 }
 
 const PLAYER_MAX_HP = 100;
@@ -220,7 +236,7 @@ const COMBO_SPECS: readonly [ComboSpec, ComboSpec, ComboSpec] = [
   },
 ];
 
-const ENEMY_STATS: Record<EnemyKind, EnemyStats> = {
+const ENEMY_STATS: Record<MinionEnemyKind, EnemyStats> = {
   disciple: {
     maxHp: 55,
     radius: 0.34,
@@ -292,6 +308,7 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
   const externalRng = options.rng;
   const bounds: ChamberBounds = { ...(options.bounds ?? DEFAULT_CHAMBER_BOUNDS) };
   const spawnInitialWave = options.spawnInitialWave ?? true;
+  const autoWaveAdvance = options.autoWaveAdvance ?? true;
   const boonPool = options.boonPool ?? [];
   const rewardChoicesCount = options.rewardChoicesCount ?? 3;
   const boonEngine = createBoonEngine(options.synergyPool ?? []);
@@ -306,6 +323,7 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
   let nextEnemyId = 1;
   let nextSlashId = 1;
   let pendingReward: BoonRewardOffer | null = null;
+  let lastDamageSource: string | null = null;
 
   let player = {
     x: 0,
@@ -358,8 +376,76 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
     });
   }
 
-  function spawnEnemy(kind: EnemyKind, x: number, y: number): number {
+  function getEnemyEffectiveStats(enemy: InternalEnemy): EnemyStats {
+    if (enemy.kind === 'boss' && enemy.bossDef) {
+      const boss = enemy.bossDef;
+      const phase = boss.phases[enemy.bossPhaseIndex] ?? boss.phases[0];
+      return {
+        maxHp: boss.maxHp,
+        radius: boss.radius,
+        speed: boss.speed * (phase?.speedMul ?? 1),
+        attackRange: boss.attackRange,
+        telegraphDuration: boss.telegraphDuration * (phase?.telegraphMul ?? 1),
+        attackDuration: boss.attackDuration,
+        recoverDuration: boss.recoverDuration,
+        damage: boss.damage * (phase?.damageMul ?? 1),
+        knockback: boss.knockback,
+        hitArc: phase?.hitArc ?? boss.hitArc,
+        hitRadius: phase?.hitRadius ?? boss.hitRadius,
+      };
+    }
+    const base = ENEMY_STATS[enemy.kind === 'boss' ? 'brute' : enemy.kind];
+    if (enemy.damageScale === 1) {
+      return base;
+    }
+    return {
+      ...base,
+      damage: Math.round(base.damage * enemy.damageScale),
+    };
+  }
+
+  function checkBossPhaseTransitions(
+    enemy: InternalEnemy,
+    pendingSummons: Array<{ kind: MinionEnemyKind; x: number; y: number }>,
+  ): void {
+    if (enemy.kind !== 'boss' || !enemy.bossDef || enemy.hp <= 0) {
+      return;
+    }
+    const phases = enemy.bossDef.phases;
+    while (enemy.bossPhaseIndex + 1 < phases.length) {
+      const nextIdx = enemy.bossPhaseIndex + 1;
+      const nextPhase = phases[nextIdx]!;
+      if (enemy.hp / enemy.maxHp > nextPhase.hpThresholdPct) {
+        break;
+      }
+      enemy.bossPhaseIndex = nextIdx;
+      enemy.hitArc = nextPhase.hitArc;
+      enemy.hitRadius = nextPhase.hitRadius;
+      enemy.state = 'recover';
+      enemy.stateTimer = 0.45;
+      enemy.telegraphProgress = 0;
+      addSlash('enemy', enemy.x, enemy.y, 0, nextPhase.hitRadius, Math.PI * 2, 0.32);
+      cameraShake = Math.min(0.6, cameraShake + 0.4);
+      if (nextPhase.summonKinds) {
+        nextPhase.summonKinds.forEach((kind, idx) => {
+          const offsetX = idx % 2 === 0 ? 1.4 : -1.4;
+          pendingSummons.push({ kind, x: enemy.x + offsetX, y: enemy.y + 1.0 });
+        });
+      }
+    }
+  }
+
+  function flushPendingSummons(
+    pendingSummons: ReadonlyArray<{ kind: MinionEnemyKind; x: number; y: number }>,
+  ): void {
+    for (const summon of pendingSummons) {
+      spawnEnemy(summon.kind, summon.x, summon.y);
+    }
+  }
+
+  function spawnEnemy(kind: MinionEnemyKind, x: number, y: number, scale = 1): number {
     const stats = ENEMY_STATS[kind];
+    const scaledMaxHp = Math.max(1, Math.round(stats.maxHp * scale));
     const clamped = clampToChamber(x, y, stats.radius, bounds);
     const dirToPlayer = normalizeVec(player.x - clamped.x, player.y - clamped.y);
     const id = nextEnemyId++;
@@ -373,8 +459,8 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
       radius: stats.radius,
       facingX: dirToPlayer.x,
       facingY: dirToPlayer.y,
-      hp: stats.maxHp,
-      maxHp: stats.maxHp,
+      hp: scaledMaxHp,
+      maxHp: scaledMaxHp,
       state: 'chase',
       stateTimer: 0,
       telegraphProgress: 0,
@@ -384,15 +470,90 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
       hitRadius: stats.hitRadius,
       hitFlashTimer: 0,
       deadHandled: false,
+      damageScale: scale,
+      bossPhaseIndex: 0,
     });
     return id;
+  }
+
+  function spawnBoss(boss: BossDefinition, x: number, y: number): number {
+    const firstPhase = boss.phases[0];
+    const clamped = clampToChamber(x, y, boss.radius, bounds);
+    const dirToPlayer = normalizeVec(player.x - clamped.x, player.y - clamped.y);
+    const id = nextEnemyId++;
+    enemies.push({
+      id,
+      kind: 'boss',
+      x: clamped.x,
+      y: clamped.y,
+      kbVx: 0,
+      kbVy: 0,
+      radius: boss.radius,
+      facingX: dirToPlayer.x,
+      facingY: dirToPlayer.y,
+      hp: boss.maxHp,
+      maxHp: boss.maxHp,
+      state: 'chase',
+      stateTimer: 0,
+      telegraphProgress: 0,
+      targetAngle: Math.atan2(dirToPlayer.y, dirToPlayer.x),
+      attackHitDone: false,
+      hitArc: firstPhase?.hitArc ?? boss.hitArc,
+      hitRadius: firstPhase?.hitRadius ?? boss.hitRadius,
+      hitFlashTimer: 0,
+      deadHandled: false,
+      damageScale: 1,
+      bossDef: boss,
+      bossPhaseIndex: 0,
+    });
+    return id;
+  }
+
+  function prepareChamber(
+    chamberNumber: number,
+    opts: { resetPlayerPos?: boolean; healAmount?: number } = {},
+  ): void {
+    wave = chamberNumber;
+    waveDelayTimer = 0;
+    pendingReward = null;
+    enemies = [];
+    slashes = [];
+    if (opts.resetPlayerPos) {
+      player.x = 0;
+      player.y = 0;
+      player.vx = 0;
+      player.vy = 0;
+      player.kbVx = 0;
+      player.kbVy = 0;
+      player.dashTimer = 0;
+    }
+    if (opts.healAmount && opts.healAmount > 0 && player.alive) {
+      player.hp = Math.min(player.maxHp, player.hp + opts.healAmount);
+    }
+  }
+
+  function openRewardOffer(chamberCleared: number): boolean {
+    if (boonPool.length === 0) return false;
+    const choices = boonEngine.rollRewardChoices(boonPool, rng, rewardChoicesCount);
+    if (choices.length === 0) return false;
+    pendingReward = {
+      waveCleared: chamberCleared,
+      choices,
+    };
+    return true;
+  }
+
+  function setPlayerHp(hp: number): void {
+    const clamped = Math.max(0, Math.min(player.maxHp, hp));
+    player.hp = clamped;
+    player.alive = clamped > 0;
   }
 
   function spawnWave(waveNum: number): void {
     const count = 2 + Math.min(waveNum, 4);
     const margin = 0.9;
     for (let i = 0; i < count; i += 1) {
-      const kind: EnemyKind = waveNum >= 2 && i % 3 === 2 ? 'brute' : 'disciple';
+      const kind: MinionEnemyKind = waveNum >= 2 && i % 3 === 2 ? 'brute' : 'disciple';
       let sx = 0;
       let sy = 0;
       for (let attempt = 0; attempt < 12; attempt += 1) {
@@ -414,6 +575,7 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
     }
     boonEngine.reset();
     pendingReward = null;
+    lastDamageSource = null;
     tick = 0;
     time = 0;
     wave = 1;
@@ -469,6 +631,7 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
     player.hp = Math.max(minHp, player.hp - applied);
     if (applied > 0) {
       player.hitFlashTimer = HIT_FLASH_DURATION;
+      lastDamageSource = label;
     }
     if (player.hp <= 0) {
       player.alive = false;
@@ -537,6 +700,7 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
   ): number {
     const stats = boonEngine.getStats();
     let hits = 0;
+    const pendingSummons: Array<{ kind: MinionEnemyKind; x: number; y: number }> = [];
     for (const enemy of enemies) {
       if (enemy.hp <= 0) continue;
       if (!isWithinCone(originX, originY, enemy.x, enemy.y, enemy.radius, facingAngle, range, arc)) {
@@ -552,9 +716,12 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
         x: Math.cos(facingAngle),
         y: Math.sin(facingAngle),
       });
-      enemy.kbVx += kbDir.x * knockback;
-      enemy.kbVy += kbDir.y * knockback;
+      const kbResistance = enemy.kind === 'boss' ? 0.35 : 1;
+      enemy.kbVx += kbDir.x * knockback * kbResistance;
+      enemy.kbVy += kbDir.y * knockback * kbResistance;
       hits += 1;
+
+      checkBossPhaseTransitions(enemy, pendingSummons);
 
       // Skip onHit for boon bursts so boon AoEs cannot recursively re-trigger onHit.
       if (source !== 'boon') {
@@ -577,6 +744,7 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
         applyBoonEffects(killRes.effects);
       }
     }
+    flushPendingSummons(pendingSummons);
     return hits;
   }
 
@@ -602,8 +770,10 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
     if (!def) return false;
     equipBoon(def);
     pendingReward = null;
-    wave += 1;
-    spawnWave(wave);
+    if (autoWaveAdvance) {
+      wave += 1;
+      spawnWave(wave);
+    }
     return true;
   }
 
@@ -752,9 +922,11 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
 
   function stepEnemies(dt: number): void {
     const damp = Math.exp(-KNOCKBACK_DAMPING * dt);
+    const pendingSummons: Array<{ kind: MinionEnemyKind; x: number; y: number }> = [];
 
     for (const enemy of enemies) {
-      const stats = ENEMY_STATS[enemy.kind];
+      checkBossPhaseTransitions(enemy, pendingSummons);
+      const stats = getEnemyEffectiveStats(enemy);
       enemy.hitFlashTimer = Math.max(0, enemy.hitFlashTimer - dt);
 
       const toPlayerX = player.x - enemy.x;
@@ -815,6 +987,9 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
             );
             const finalTaken = Math.max(0, takeRes.event.damage);
             player.hp = Math.max(0, player.hp - finalTaken);
+            if (finalTaken > 0) {
+              lastDamageSource = enemy.bossDef ? enemy.bossDef.name : enemy.kind;
+            }
             player.hitFlashTimer = HIT_FLASH_DURATION;
             player.invulnTimer = Math.max(player.invulnTimer, 0.2);
             const kb = normalizeVec(player.x - enemy.x, player.y - enemy.y, {
@@ -877,6 +1052,7 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
       a.x = clamped.x;
       a.y = clamped.y;
     }
+    flushPendingSummons(pendingSummons);
   }
 
   function step(input: CombatInput, dt: number): void {
@@ -939,7 +1115,7 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
 
     enemies = enemies.filter((e) => e.hp > 0);
 
-    if (enemies.length === 0 && player.alive && spawnInitialWave) {
+    if (autoWaveAdvance && enemies.length === 0 && player.alive && spawnInitialWave) {
       if (waveDelayTimer <= 0) {
         waveDelayTimer = WAVE_RESPAWN_DELAY;
       } else {
@@ -989,23 +1165,35 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
         artifactCooldown: player.artifactCooldown,
         hitFlashTimer: player.hitFlashTimer,
       },
-      enemies: enemies.map((e) => ({
-        id: e.id,
-        kind: e.kind,
-        x: e.x,
-        y: e.y,
-        radius: e.radius,
-        facingX: e.facingX,
-        facingY: e.facingY,
-        hp: e.hp,
-        maxHp: e.maxHp,
-        state: e.state,
-        telegraphProgress: e.telegraphProgress,
-        targetAngle: e.targetAngle,
-        hitArc: e.hitArc,
-        hitRadius: e.hitRadius,
-        hitFlashTimer: e.hitFlashTimer,
-      })),
+      enemies: enemies.map((e) => {
+        const phase = e.bossDef?.phases[e.bossPhaseIndex];
+        return {
+          id: e.id,
+          kind: e.kind,
+          x: e.x,
+          y: e.y,
+          radius: e.radius,
+          facingX: e.facingX,
+          facingY: e.facingY,
+          hp: e.hp,
+          maxHp: e.maxHp,
+          state: e.state,
+          telegraphProgress: e.telegraphProgress,
+          targetAngle: e.targetAngle,
+          hitArc: e.hitArc,
+          hitRadius: e.hitRadius,
+          hitFlashTimer: e.hitFlashTimer,
+          ...(e.bossDef
+            ? {
+                bossId: e.bossDef.id,
+                bossName: e.bossDef.name,
+                bossPhase: phase?.phase ?? e.bossPhaseIndex + 1,
+                bossPhaseCount: e.bossDef.phases.length,
+                bossPhaseName: phase?.name ?? '',
+              }
+            : {}),
+        };
+      }),
       slashes: slashes.map((s) => ({ ...s })),
       boons: boonEngine.getSnapshot(),
       pendingReward: pendingReward
@@ -1014,6 +1202,7 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
             choices: pendingReward.choices.map((c) => ({ ...c, tags: [...c.tags] })),
           }
         : null,
+      lastDamageSource,
     };
   }
 
@@ -1025,6 +1214,10 @@ export function createCombatSim(options: CombatSimOptions = {}): CombatSim {
     step,
     reset,
     spawnEnemy,
+    spawnBoss,
+    prepareChamber,
+    openRewardOffer,
+    setPlayerHp,
     chooseBoon,
     equipBoon,
     getSnapshot,

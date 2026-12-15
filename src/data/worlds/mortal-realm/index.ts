@@ -1,0 +1,88 @@
+import type { WorldPack } from '../../../sim/state/types';
+import { MORTAL_REALM_BOONS, MORTAL_REALM_SYNERGIES } from './boons';
+
+export const MORTAL_REALM_PACK: WorldPack = {
+  id: 'mortal-realm',
+  name: 'Mortal Realm',
+  realmTier: 1,
+  nextWorldId: 'azure-spirit-realm',
+  bounds: {
+    minX: -6,
+    maxX: 6,
+    minY: -6,
+    maxY: 6,
+  },
+  palette: {
+    floor: 0x151923,
+    tileAlt: 0x1b212e,
+    grid: 0x2a3446,
+    border: 0xc9a04e,
+    ringOuter: 0x45b89a,
+    ringInner: 0xd4ad56,
+    pillarGlow: 0x59e3c0,
+    bossColor: 0x8b3a2e,
+    bossAccent: 0xf2c65a,
+  },
+  enemyScale: 1,
+  chambers: [
+    {
+      id: 'mortal-outer-courtyard',
+      name: 'Outer Sect Courtyard',
+      enemies: [{ kind: 'disciple', count: 3 }],
+    },
+    {
+      id: 'mortal-stone-pavilion',
+      name: 'Stone Stele Pavilion',
+      enemies: [
+        { kind: 'disciple', count: 2 },
+        { kind: 'brute', count: 1 },
+      ],
+    },
+    {
+      id: 'mortal-heaven-gate',
+      name: 'Heaven-Limit Gate',
+      isBoss: true,
+    },
+  ],
+  boss: {
+    id: 'boss-stone-sovereign',
+    name: 'Stone Gate Sovereign',
+    title: 'World-Limit Guardian of Mortal Bounds',
+    maxHp: 260,
+    radius: 0.62,
+    speed: 2.1,
+    attackRange: 2.3,
+    telegraphDuration: 0.72,
+    attackDuration: 0.16,
+    recoverDuration: 0.65,
+    damage: 20,
+    knockback: 9.5,
+    hitArc: 2.1,
+    hitRadius: 2.35,
+    phases: [
+      {
+        phase: 1,
+        hpThresholdPct: 1,
+        name: 'Earth-Seal Stance',
+        speedMul: 1,
+        damageMul: 1,
+        telegraphMul: 1,
+        hitArc: 2.1,
+        hitRadius: 2.35,
+      },
+      {
+        phase: 2,
+        hpThresholdPct: 0.5,
+        name: 'Heaven-Shattering Wrath',
+        speedMul: 1.25,
+        damageMul: 1.25,
+        telegraphMul: 0.78,
+        hitArc: Math.PI * 2,
+        hitRadius: 2.75,
+        summonKinds: ['disciple'],
+      },
+    ],
+  },
+  boons: MORTAL_REALM_BOONS,
+  synergies: MORTAL_REALM_SYNERGIES,
+};

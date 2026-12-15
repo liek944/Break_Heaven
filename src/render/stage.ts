@@ -1,12 +1,25 @@
 import { Application, Container, Graphics } from 'pixi.js';
 import type { CombatSnapshot, EnemyKind, EnemySnapshot, SlashVfx } from '../sim/combat';
 import { isoDepth, worldToIso, type ChamberBounds, type Vec2 } from '../sim/iso';
+import type { WorldPalette } from '../sim/state/types';
 
 export interface IsometricStage {
-  render(snapshot: CombatSnapshot): void;
+  render(snapshot: CombatSnapshot, palette?: WorldPalette): void;
   getPlayerScreenPos(): Vec2;
   destroy(): void;
 }
+
+const DEFAULT_PALETTE: WorldPalette = {
+  floor: 0x151923,
+  tileAlt: 0x1b212e,
+  grid: 0x2a3446,
+  border: 0xc9a04e,
+  ringOuter: 0x45b89a,
+  ringInner: 0xd4ad56,
+  pillarGlow: 0x59e3c0,
+  bossColor: 0x8b3a2e,
+  bossAccent: 0xf2c65a,
+};
 
 interface EnemyVisual {
   root: Container;
@@ -40,7 +53,7 @@ function buildIsoWedgePoints(
   return pts;
 }
 
-function drawCourtyardFloor(gfx: Graphics, bounds: ChamberBounds): void {
+function drawCourtyardFloor(gfx: Graphics, bounds: ChamberBounds, palette: WorldPalette): void {
   gfx.clear();
 
   const c0 = worldToIso(bounds.minX, bounds.minY);
@@ -50,8 +63,8 @@ function drawCourtyardFloor(gfx: Graphics, bounds: ChamberBounds): void {
 
   gfx
     .poly([c0.x, c0.y, c1.x, c1.y, c2.x, c2.y, c3.x, c3.y])
-    .fill({ color: 0x151923 })
-    .stroke({ width: 3, color: 0xc9a04e, alpha: 0.85 });
+    .fill({ color: palette.floor })
+    .stroke({ width: 3, color: palette.border, alpha: 0.85 });
 
   // Batch lighter checkerboard tiles into a single fill pass.
   for (let gx = bounds.minX; gx < bounds.maxX; gx += 1) {
@@ -64,7 +77,7 @@ function drawCourtyardFloor(gfx: Graphics, bounds: ChamberBounds): void {
       gfx.poly([p0.x, p0.y, p1.x, p1.y, p2.x, p2.y, p3.x, p3.y]);
     }
   }
-  gfx.fill({ color: 0x1b212e, alpha: 0.9 });
+  gfx.fill({ color: palette.tileAlt, alpha: 0.9 });
 
   // Batch grid lines into a single stroke pass.
   for (let gx = bounds.minX + 1; gx < bounds.maxX; gx += 1) {
@@ -77,19 +90,19 @@ function drawCourtyardFloor(gfx: Graphics, bounds: ChamberBounds): void {
     const b = worldToIso(bounds.maxX, gy);
     gfx.moveTo(a.x, a.y).lineTo(b.x, b.y);
   }
-  gfx.stroke({ width: 1, color: 0x2a3446, alpha: 0.65 });
+  gfx.stroke({ width: 1, color: palette.grid, alpha: 0.65 });
 
   // Central Dao / Bagua meditation ring.
   const outerRing = buildIsoWedgePoints(0, 0, 2.3, 0, Math.PI * 2, 28);
   const innerRing = buildIsoWedgePoints(0, 0, 1.15, 0, Math.PI * 2, 24);
   gfx
     .poly(outerRing)
-    .stroke({ width: 2, color: 0x45b89a, alpha: 0.45 })
+    .stroke({ width: 2, color: palette.ringOuter, alpha: 0.45 })
     .poly(innerRing)
-    .stroke({ width: 1.5, color: 0xd4ad56, alpha: 0.5 });
+    .stroke({ width: 1.5, color: palette.ringInner, alpha: 0.5 });
 }
 
-function createPillar(wx: number, wy: number): Container {
+function createPillar(wx: number, wy: number, palette: WorldPalette): Container {
   const pillar = new Container();
   const pos = worldToIso(wx, wy);
   pillar.position.set(pos.x, pos.y);
@@ -97,9 +110,9 @@ function createPillar(wx: number, wy: number): Container {
 
   const g = new Graphics();
   g.ellipse(0, 2, 16, 8).fill({ color: 0x07080d, alpha: 0.55 });
-  g.rect(-9, -42, 18, 42).fill({ color: 0x2c303e }).stroke({ width: 1.5, color: 0x5c647a });
-  g.roundRect(-13, -52, 26, 12, 3).fill({ color: 0x1c222e }).stroke({ width: 1.5, color: 0xc9a04e });
-  g.circle(0, -46, 4).fill({ color: 0x59e3c0, alpha: 0.9 });
+  g.rect(-9, -42, 18, 42).fill({ color: 0x2c303e }).stroke({ width: 1.5, color: palette.grid });
+  g.roundRect(-13, -52, 26, 12, 3).fill({ color: 0x1c222e }).stroke({ width: 1.5, color: palette.border });
+  g.circle(0, -46, 4).fill({ color: palette.pillarGlow, alpha: 0.9 });
   pillar.addChild(g);
   return pillar;
 }
@@ -137,20 +150,34 @@ function createPlayerNodes(): {
   return { root, aura, body, sword };
 }
 
-function createEnemyVisual(kind: EnemyKind): EnemyVisual {
+function createEnemyVisual(kind: EnemyKind, palette: WorldPalette): EnemyVisual {
   const root = new Container();
+  const isBoss = kind === 'boss';
   const isBrute = kind === 'brute';
 
   const telegraphRing = new Graphics();
   telegraphRing
-    .ellipse(0, 2, isBrute ? 24 : 17, isBrute ? 12 : 8.5)
-    .stroke({ width: 2, color: 0xff5a4f, alpha: 0.9 });
+    .ellipse(0, 2, isBoss ? 32 : isBrute ? 24 : 17, isBoss ? 16 : isBrute ? 12 : 8.5)
+    .stroke({ width: isBoss ? 2.5 : 2, color: 0xff5a4f, alpha: 0.9 });
   telegraphRing.visible = false;
 
   const body = new Graphics();
-  body.ellipse(0, 4, isBrute ? 20 : 14, isBrute ? 10 : 7).fill({ color: 0x05060a, alpha: 0.55 });
+  body
+    .ellipse(0, 4, isBoss ? 26 : isBrute ? 20 : 14, isBoss ? 13 : isBrute ? 10 : 7)
+    .fill({ color: 0x05060a, alpha: 0.6 });
 
-  if (isBrute) {
+  if (isBoss) {
+    body
+      .ellipse(0, -24, 24, 28)
+      .stroke({ width: 2, color: palette.bossAccent, alpha: 0.5 });
+    body
+      .poly([-20, 4, -16, -38, 16, -38, 20, 4])
+      .fill({ color: palette.bossColor })
+      .stroke({ width: 2.2, color: palette.bossAccent });
+    body.rect(-17, -20, 34, 5).fill({ color: palette.bossAccent });
+    body.circle(0, -46, 11).fill({ color: 0x271d29 }).stroke({ width: 2, color: palette.bossAccent });
+    body.poly([-9, -56, 0, -66, 9, -56]).fill({ color: palette.bossAccent });
+  } else if (isBrute) {
     body
       .poly([-16, 3, -13, -30, 13, -30, 16, 3])
       .fill({ color: 0x7c482b })
@@ -164,14 +191,16 @@ function createEnemyVisual(kind: EnemyKind): EnemyVisual {
     body.circle(0, -27, 6.8).fill({ color: 0xe8d9c5 });
   }
 
-  const barW = isBrute ? 34 : 24;
-  const barY = isBrute ? -49 : -40;
+  const barW = isBoss ? 52 : isBrute ? 34 : 24;
+  const barY = isBoss ? -73 : isBrute ? -49 : -40;
   const hpBg = new Graphics();
-  hpBg.rect(-barW / 2, barY, barW, 4).fill({ color: 0x0e0d12, alpha: 0.85 });
+  hpBg.rect(-barW / 2, barY, barW, isBoss ? 5 : 4).fill({ color: 0x0e0d12, alpha: 0.85 });
 
   const hpFill = new Graphics();
   hpFill.position.set(-barW / 2, barY);
-  hpFill.rect(0, 0, barW, 4).fill({ color: isBrute ? 0xf08c3a : 0xe34b54 });
+  hpFill
+    .rect(0, 0, barW, isBoss ? 5 : 4)
+    .fill({ color: isBoss ? palette.bossAccent : isBrute ? 0xf08c3a : 0xe34b54 });
 
   root.addChild(telegraphRing, body, hpBg, hpFill);
   return { root, body, telegraphRing, hpFill, kind };
@@ -182,7 +211,13 @@ function updateEnemyVisual(visual: EnemyVisual, enemy: EnemySnapshot): void {
   if (visual.telegraphRing.visible) {
     visual.telegraphRing.alpha = 0.5 + enemy.telegraphProgress * 0.5;
   }
-  visual.body.tint = enemy.hitFlashTimer > 0 ? 0xffc6c6 : 0xffffff;
+  if (enemy.hitFlashTimer > 0) {
+    visual.body.tint = 0xffc6c6;
+  } else if (enemy.kind === 'boss' && (enemy.bossPhase ?? 1) > 1) {
+    visual.body.tint = 0xffdfd1;
+  } else {
+    visual.body.tint = 0xffffff;
+  }
   visual.hpFill.scale.x = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
 }
 
@@ -232,8 +267,8 @@ export function mountStage(host: HTMLElement): IsometricStage {
   worldContainer.addChild(floorGfx, telegraphGfx, entityLayer, vfxGfx);
 
   const enemyVisuals = new Map<number, EnemyVisual>();
-  let pillarsSpawned = false;
-  let floorDrawnKey = '';
+  const pillarNodes: Container[] = [];
+  let layoutDrawnKey = '';
   let hadTelegraphs = false;
   let hadSlashes = false;
   let camX = 0;
@@ -263,26 +298,38 @@ export function mountStage(host: HTMLElement): IsometricStage {
       host.appendChild(app.canvas);
     });
 
-  function render(snapshot: CombatSnapshot): void {
+  function render(snapshot: CombatSnapshot, palette: WorldPalette = DEFAULT_PALETTE): void {
     if (disposed || !ready) {
       return;
     }
 
-    const boundsKey = `${snapshot.bounds.minX},${snapshot.bounds.maxX},${snapshot.bounds.minY},${snapshot.bounds.maxY}`;
-    if (floorDrawnKey !== boundsKey) {
-      floorDrawnKey = boundsKey;
-      drawCourtyardFloor(floorGfx, snapshot.bounds);
-    }
+    const layoutKey = `${snapshot.bounds.minX},${snapshot.bounds.maxX},${snapshot.bounds.minY},${snapshot.bounds.maxY}:${palette.floor},${palette.border},${palette.bossColor}`;
+    if (layoutDrawnKey !== layoutKey) {
+      layoutDrawnKey = layoutKey;
+      drawCourtyardFloor(floorGfx, snapshot.bounds, palette);
+      for (const oldPillar of pillarNodes) {
+        entityLayer.removeChild(oldPillar);
+        oldPillar.destroy({ children: true });
+      }
+      pillarNodes.length = 0;
 
-    if (!pillarsSpawned) {
-      pillarsSpawned = true;
       const { minX, maxX, minY, maxY } = snapshot.bounds;
-      entityLayer.addChild(
-        createPillar(minX + 0.6, minY + 0.6),
-        createPillar(maxX - 0.6, minY + 0.6),
-        createPillar(minX + 0.6, maxY - 0.6),
-        createPillar(maxX - 0.6, maxY - 0.6),
-      );
+      const nextPillars = [
+        createPillar(minX + 0.6, minY + 0.6, palette),
+        createPillar(maxX - 0.6, minY + 0.6, palette),
+        createPillar(minX + 0.6, maxY - 0.6, palette),
+        createPillar(maxX - 0.6, maxY - 0.6, palette),
+      ];
+      for (const p of nextPillars) {
+        entityLayer.addChild(p);
+        pillarNodes.push(p);
+      }
+
+      for (const [id, visual] of enemyVisuals) {
+        entityLayer.removeChild(visual.root);
+        visual.root.destroy({ children: true });
+        enemyVisuals.delete(id);
+      }
     }
 
     const activeTelegraphs = snapshot.enemies.filter((e) => e.state === 'telegraph');
@@ -332,8 +379,12 @@ export function mountStage(host: HTMLElement): IsometricStage {
     for (const enemy of snapshot.enemies) {
       activeIds.add(enemy.id);
       let visual = enemyVisuals.get(enemy.id);
-      if (!visual) {
-        visual = createEnemyVisual(enemy.kind);
+      if (!visual || visual.kind !== enemy.kind) {
+        if (visual) {
+          entityLayer.removeChild(visual.root);
+          visual.root.destroy({ children: true });
+        }
+        visual = createEnemyVisual(enemy.kind, palette);
         entityLayer.addChild(visual.root);
         enemyVisuals.set(enemy.id, visual);
       }
@@ -393,6 +444,7 @@ export function mountStage(host: HTMLElement): IsometricStage {
 
   function destroy(): void {
     disposed = true;
+    pillarNodes.length = 0;
     enemyVisuals.clear();
     if (ready) {
       ready = false;
