@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { DialogueEntry, SpeakerRole } from '../sim/narrative/queue';
+import { resolvePixelPortrait } from './portraits';
 
 export interface DialogueOverlayProps {
   dialogue: DialogueEntry | null;
@@ -17,9 +18,11 @@ export function DialogueOverlay({ dialogue, onComplete }: DialogueOverlayProps) 
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const speakerId = useId();
   const [lineIndex, setLineIndex] = useState(0);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
   useEffect(() => {
     setLineIndex(0);
+    setFailedSrc(null);
   }, [dialogue?.id]);
 
   useEffect(() => {
@@ -38,6 +41,10 @@ export function DialogueOverlay({ dialogue, onComplete }: DialogueOverlayProps) 
   const lines = dialogue?.lines ?? [];
   const currentLine = lines[lineIndex] ?? lines[0];
   const isLastLine = lineIndex >= lines.length - 1;
+  const portraitSrc = currentLine
+    ? resolvePixelPortrait(currentLine.speaker, currentLine.role)
+    : null;
+  const showPortraitImg = Boolean(portraitSrc && portraitSrc !== failedSrc);
 
   function advance(): void {
     if (!dialogue) return;
@@ -64,8 +71,24 @@ export function DialogueOverlay({ dialogue, onComplete }: DialogueOverlayProps) 
           className={`bh-dialogue-panel is-${currentLine.role}`}
           onClick={advance}
         >
-          <div className={`bh-dialogue-portrait is-${currentLine.role}`} aria-hidden="true">
-            <span className="bh-dialogue-glyph">{currentLine.portraitGlyph}</span>
+          <div
+            className={`bh-dialogue-portrait is-${currentLine.role}${showPortraitImg ? ' has-art' : ''}`}
+            aria-hidden="true"
+          >
+            {showPortraitImg && portraitSrc ? (
+              <img
+                src={portraitSrc}
+                alt=""
+                width={96}
+                height={96}
+                decoding="async"
+                fetchPriority="low"
+                className="bh-dialogue-portrait-img"
+                onError={() => setFailedSrc(portraitSrc)}
+              />
+            ) : (
+              <span className="bh-dialogue-glyph">{currentLine.portraitGlyph}</span>
+            )}
           </div>
 
           <div className="bh-dialogue-body">

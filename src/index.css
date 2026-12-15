@@ -49,6 +49,11 @@ body,
   touch-action: none;
 }
 
+.bh-stage-host canvas {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
 .bh-hud {
   position: absolute;
   top: calc(10px + var(--safe-top));
@@ -67,35 +72,38 @@ body,
   min-width: 150px;
   max-width: 240px;
   flex: 1 1 160px;
-  background: rgba(13, 12, 18, 0.78);
-  border: 1px solid rgba(217, 178, 95, 0.45);
-  border-radius: 10px;
+  background: rgba(14, 13, 24, 0.88);
+  border: 2px solid rgba(217, 178, 95, 0.72);
+  border-radius: 3px;
   padding: 6px 10px;
-  backdrop-filter: blur(4px);
+  box-shadow:
+    inset 0 0 0 1px rgba(10, 9, 18, 0.9),
+    0 3px 0 rgba(7, 6, 14, 0.75);
 }
 
 .bh-hp-label {
   display: flex;
   justify-content: space-between;
   font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-weight: 700;
+  letter-spacing: 0.05em;
   margin-bottom: 4px;
-  color: #f4e6c8;
+  color: #f6e7c4;
 }
 
 .bh-hp-track {
-  height: 8px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
+  height: 10px;
+  border-radius: 2px;
+  border: 1px solid rgba(217, 178, 95, 0.35);
+  background: rgba(12, 10, 18, 0.95);
   overflow: hidden;
 }
 
 .bh-hp-fill {
   height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #b8323e, #e96a5a);
-  transition: width 80ms linear;
+  border-radius: 0;
+  background: linear-gradient(180deg, #ef7a68 0%, #c93844 55%, #8f2230 100%);
+  transition: width 80ms steps(8);
 }
 
 .bh-hud-stats {
@@ -109,16 +117,17 @@ body,
 
 .bh-badge {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   padding: 5px 9px;
-  border-radius: 8px;
-  background: rgba(13, 12, 18, 0.78);
-  border: 1px solid rgba(70, 200, 167, 0.4);
+  border-radius: 3px;
+  background: rgba(14, 13, 24, 0.88);
+  border: 2px solid rgba(70, 200, 167, 0.55);
+  box-shadow: 0 2px 0 rgba(7, 6, 14, 0.7);
   color: #e9f6f1;
 }
 
 .bh-fps {
-  border-color: rgba(217, 178, 95, 0.35);
+  border-color: rgba(217, 178, 95, 0.45);
   color: #ebd49d;
 }
 
@@ -127,13 +136,14 @@ body,
   appearance: none;
   font: inherit;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   min-block-size: var(--target-size);
   min-inline-size: var(--target-size);
   padding: 5px 10px;
-  border-radius: 8px;
-  border: 1px solid rgba(217, 178, 95, 0.55);
-  background: rgba(34, 28, 22, 0.86);
+  border-radius: 3px;
+  border: 2px solid rgba(217, 178, 95, 0.72);
+  background: rgba(34, 27, 22, 0.92);
+  box-shadow: 0 2px 0 rgba(7, 6, 14, 0.75);
   color: #f5dfb0;
   cursor: pointer;
   touch-action: manipulation;
@@ -602,10 +612,12 @@ dialog::backdrop {
 .bh-boss-bar {
   width: min(520px, 100%);
   padding: 8px 12px;
-  border-radius: 12px;
-  border: 1px solid rgba(242, 198, 90, 0.65);
-  background: rgba(16, 12, 18, 0.84);
-  backdrop-filter: blur(5px);
+  border-radius: 4px;
+  border: 2px solid rgba(242, 198, 90, 0.8);
+  background: rgba(16, 12, 22, 0.92);
+  box-shadow:
+    inset 0 0 0 2px rgba(10, 8, 16, 0.9),
+    0 4px 0 rgba(6, 5, 12, 0.75);
   pointer-events: none;
 }
 
@@ -736,21 +748,24 @@ dialog::backdrop {
 .bh-dialogue-dialog {
   margin: auto auto calc(18px + var(--safe-bottom));
   padding: 0;
-  border: 1px solid rgba(217, 178, 95, 0.68);
-  border-radius: 16px;
-  background: linear-gradient(180deg, rgba(22, 20, 31, 0.98), rgba(11, 10, 18, 0.98));
+  border: 2px solid #d9b25f;
+  border-radius: 4px;
+  background: linear-gradient(180deg, rgba(22, 19, 34, 0.98), rgba(11, 10, 20, 0.99));
   color: #f6eedb;
-  width: min(760px, calc(100vw - 24px - var(--safe-left) - var(--safe-right)));
+  width: min(780px, calc(100vw - 24px - var(--safe-left) - var(--safe-right)));
   max-height: calc(100dvh - 32px - var(--safe-top) - var(--safe-bottom));
   overflow-y: auto;
   touch-action: pan-y;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.78);
+  box-shadow:
+    inset 0 0 0 2px #13101f,
+    inset 0 0 0 3px rgba(217, 178, 95, 0.36),
+    0 18px 48px rgba(0, 0, 0, 0.82);
 }
 
 .bh-dialogue-panel {
   display: grid;
-  grid-template-columns: 92px minmax(0, 1fr);
-  gap: 16px;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 18px;
   align-items: center;
   padding: 18px 20px;
   cursor: pointer;
@@ -758,14 +773,31 @@ dialog::backdrop {
 }
 
 .bh-dialogue-portrait {
-  width: 92px;
-  height: 92px;
-  border-radius: 50%;
-  border: 2px solid rgba(217, 178, 95, 0.78);
+  width: 112px;
+  height: 112px;
+  border-radius: 4px;
+  border: 2px solid rgba(217, 178, 95, 0.9);
   background: radial-gradient(circle at 32% 30%, rgba(70, 200, 167, 0.25), rgba(14, 14, 22, 0.96));
   display: grid;
   place-items: center;
-  box-shadow: 0 0 24px rgba(217, 178, 95, 0.22);
+  overflow: hidden;
+  box-shadow:
+    inset 0 0 0 2px rgba(13, 11, 22, 0.92),
+    0 4px 0 rgba(7, 6, 14, 0.8),
+    0 0 22px rgba(217, 178, 95, 0.22);
+}
+
+.bh-dialogue-portrait.has-art {
+  background: #0d0c16;
+}
+
+.bh-dialogue-portrait-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
 }
 
 .bh-dialogue-portrait.is-senior {
@@ -931,14 +963,15 @@ dialog::backdrop {
 
 @media (max-width: 560px) {
   .bh-dialogue-panel {
-    grid-template-columns: 1fr;
+    grid-template-columns: 84px minmax(0, 1fr);
     gap: 12px;
-    padding: 16px;
+    padding: 14px;
+    align-items: start;
   }
 
   .bh-dialogue-portrait {
-    width: 68px;
-    height: 68px;
+    width: 84px;
+    height: 84px;
   }
 
   .bh-dialogue-glyph {

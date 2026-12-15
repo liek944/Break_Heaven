@@ -1,7 +1,19 @@
-import { Application, Container, Graphics } from 'pixi.js';
-import type { CombatSnapshot, EnemyKind, EnemySnapshot, SlashVfx } from '../sim/combat';
+import { Application, Container, Graphics, Sprite, TextureStyle } from 'pixi.js';
+import type { CombatSnapshot, EnemyKind, EnemySnapshot } from '../sim/combat';
 import { isoDepth, worldToIso, type ChamberBounds, type Vec2 } from '../sim/iso';
 import type { WorldPalette } from '../sim/state/types';
+import { getFrameTexture, loadPixelAssets, type PixelAssetBundle } from './pixelAssets';
+import {
+  PIXEL_UNIT,
+  computePixelCameraZoom,
+  detectRealmTheme,
+  selectEnemyPose,
+  selectPlayerPose,
+  selectTileVariant,
+  snapToPixelGrid,
+  type RealmVisualTheme,
+} from './pixelConfig';
+import { createPixelVfxLayer, type PixelVfxLayer } from './pixelVfx';
 
 export interface IsometricStage {
   render(snapshot: CombatSnapshot, palette?: WorldPalette): void;
@@ -21,360 +33,446 @@ const DEFAULT_PALETTE: WorldPalette = {
   bossAccent: 0xf2c65a,
 };
 
+interface PropAnimNode {
+  root: Container;
+  sprite: Sprite;
+  glow: Sprite;
+  prefix: string;
+  frameCount: number;
+  phase: number;
+}
+
 interface EnemyVisual {
   root: Container;
-  body: Graphics;
-  telegraphRing: Graphics;
+  halo: Sprite | null;
+  auraGlow: Sprite | null;
+  sprite: Sprite;
+  hpBg: Graphics;
   hpFill: Graphics;
   kind: EnemyKind;
+  barWidth: number;
 }
 
-function buildIsoWedgePoints(
-  wx: number,
-  wy: number,
-  radius: number,
-  centerAngle: number,
-  arc: number,
-  steps = 14,
-): number[] {
-  const fullCircle = arc >= Math.PI * 2 - 1e-4;
-  const pts: number[] = [];
-  if (!fullCircle) {
-    const center = worldToIso(wx, wy);
-    pts.push(center.x, center.y);
-  }
-  const start = fullCircle ? 0 : centerAngle - arc * 0.5;
-  const span = fullCircle ? Math.PI * 2 : arc;
-  for (let i = 0; i <= steps; i += 1) {
-    const a = start + (span * i) / steps;
-    const p = worldToIso(wx + Math.cos(a) * radius, wy + Math.sin(a) * radius);
-    pts.push(p.x, p.y);
-  }
-  return pts;
-}
-
-function drawCourtyardFloor(gfx: Graphics, bounds: ChamberBounds, palette: WorldPalette): void {
-  gfx.clear();
-
-  const c0 = worldToIso(bounds.minX, bounds.minY);
-  const c1 = worldToIso(bounds.maxX, bounds.minY);
-  const c2 = worldToIso(bounds.maxX, bounds.maxY);
-  const c3 = worldToIso(bounds.minX, bounds.maxY);
-
-  gfx
-    .poly([c0.x, c0.y, c1.x, c1.y, c2.x, c2.y, c3.x, c3.y])
-    .fill({ color: palette.floor })
-    .stroke({ width: 3, color: palette.border, alpha: 0.85 });
-
-  // Batch lighter checkerboard tiles into a single fill pass.
-  for (let gx = bounds.minX; gx < bounds.maxX; gx += 1) {
-    for (let gy = bounds.minY; gy < bounds.maxY; gy += 1) {
-      if ((gx + gy) % 2 !== 0) continue;
-      const p0 = worldToIso(gx, gy);
-      const p1 = worldToIso(gx + 1, gy);
-      const p2 = worldToIso(gx + 1, gy + 1);
-      const p3 = worldToIso(gx, gy + 1);
-      gfx.poly([p0.x, p0.y, p1.x, p1.y, p2.x, p2.y, p3.x, p3.y]);
-    }
-  }
-  gfx.fill({ color: palette.tileAlt, alpha: 0.9 });
-
-  // Batch grid lines into a single stroke pass.
-  for (let gx = bounds.minX + 1; gx < bounds.maxX; gx += 1) {
-    const a = worldToIso(gx, bounds.minY);
-    const b = worldToIso(gx, bounds.maxY);
-    gfx.moveTo(a.x, a.y).lineTo(b.x, b.y);
-  }
-  for (let gy = bounds.minY + 1; gy < bounds.maxY; gy += 1) {
-    const a = worldToIso(bounds.minX, gy);
-    const b = worldToIso(bounds.maxX, gy);
-    gfx.moveTo(a.x, a.y).lineTo(b.x, b.y);
-  }
-  gfx.stroke({ width: 1, color: palette.grid, alpha: 0.65 });
-
-  // Central Dao / Bagua meditation ring.
-  const outerRing = buildIsoWedgePoints(0, 0, 2.3, 0, Math.PI * 2, 28);
-  const innerRing = buildIsoWedgePoints(0, 0, 1.15, 0, Math.PI * 2, 24);
-  gfx
-    .poly(outerRing)
-    .stroke({ width: 2, color: palette.ringOuter, alpha: 0.45 })
-    .poly(innerRing)
-    .stroke({ width: 1.5, color: palette.ringInner, alpha: 0.5 });
-}
-
-function createPillar(wx: number, wy: number, palette: WorldPalette): Container {
-  const pillar = new Container();
-  const pos = worldToIso(wx, wy);
-  pillar.position.set(pos.x, pos.y);
-  pillar.zIndex = isoDepth(wx, wy);
-
-  const g = new Graphics();
-  g.ellipse(0, 2, 16, 8).fill({ color: 0x07080d, alpha: 0.55 });
-  g.rect(-9, -42, 18, 42).fill({ color: 0x2c303e }).stroke({ width: 1.5, color: palette.grid });
-  g.roundRect(-13, -52, 26, 12, 3).fill({ color: 0x1c222e }).stroke({ width: 1.5, color: palette.border });
-  g.circle(0, -46, 4).fill({ color: palette.pillarGlow, alpha: 0.9 });
-  pillar.addChild(g);
-  return pillar;
-}
-
-function createPlayerNodes(): {
-  root: Container;
-  aura: Graphics;
-  body: Graphics;
-  sword: Graphics;
-} {
-  const root = new Container();
-
-  const aura = new Graphics();
-  aura
-    .ellipse(0, -10, 22, 16)
-    .fill({ color: 0x52e0c4, alpha: 0.24 })
-    .stroke({ width: 2, color: 0x8ef7df, alpha: 0.85 });
-  aura.visible = false;
-
-  const body = new Graphics();
-  body.ellipse(0, 4, 15, 7.5).fill({ color: 0x05060a, alpha: 0.55 });
-  body
-    .poly([-11, 2, -8, -22, 8, -22, 11, 2])
-    .fill({ color: 0x2c8c7c })
-    .stroke({ width: 1.5, color: 0xe3ba62 });
-  body.rect(-9, -11, 18, 4).fill({ color: 0xe3ba62 });
-  body.circle(0, -28, 7.5).fill({ color: 0xf1e7d3 }).stroke({ width: 1.2, color: 0x1e222b });
-  body.circle(0, -36, 3.2).fill({ color: 0x1c1e26 }).stroke({ width: 1, color: 0xe3ba62 });
-
-  const sword = new Graphics();
-  sword.position.set(0, -14);
-  sword.moveTo(6, 0).lineTo(25, 0).stroke({ width: 3, color: 0xeaf7ff });
-
-  root.addChild(aura, body, sword);
-  return { root, aura, body, sword };
-}
-
-function createEnemyVisual(kind: EnemyKind, palette: WorldPalette): EnemyVisual {
-  const root = new Container();
+function createPixelHealthBar(
+  kind: EnemyKind,
+  palette: WorldPalette,
+): { hpBg: Graphics; hpFill: Graphics; barWidth: number } {
   const isBoss = kind === 'boss';
   const isBrute = kind === 'brute';
+  const barWidth = isBoss ? 68 : isBrute ? 42 : 30;
+  const barH = isBoss ? 6 : 4;
+  const barY = isBoss ? -136 : isBrute ? -86 : -70;
 
-  const telegraphRing = new Graphics();
-  telegraphRing
-    .ellipse(0, 2, isBoss ? 32 : isBrute ? 24 : 17, isBoss ? 16 : isBrute ? 12 : 8.5)
-    .stroke({ width: isBoss ? 2.5 : 2, color: 0xff5a4f, alpha: 0.9 });
-  telegraphRing.visible = false;
-
-  const body = new Graphics();
-  body
-    .ellipse(0, 4, isBoss ? 26 : isBrute ? 20 : 14, isBoss ? 13 : isBrute ? 10 : 7)
-    .fill({ color: 0x05060a, alpha: 0.6 });
-
-  if (isBoss) {
-    body
-      .ellipse(0, -24, 24, 28)
-      .stroke({ width: 2, color: palette.bossAccent, alpha: 0.5 });
-    body
-      .poly([-20, 4, -16, -38, 16, -38, 20, 4])
-      .fill({ color: palette.bossColor })
-      .stroke({ width: 2.2, color: palette.bossAccent });
-    body.rect(-17, -20, 34, 5).fill({ color: palette.bossAccent });
-    body.circle(0, -46, 11).fill({ color: 0x271d29 }).stroke({ width: 2, color: palette.bossAccent });
-    body.poly([-9, -56, 0, -66, 9, -56]).fill({ color: palette.bossAccent });
-  } else if (isBrute) {
-    body
-      .poly([-16, 3, -13, -30, 13, -30, 16, 3])
-      .fill({ color: 0x7c482b })
-      .stroke({ width: 2, color: 0xd69a4b });
-    body.circle(0, -35, 9).fill({ color: 0x5c231c }).stroke({ width: 1.5, color: 0xd69a4b });
-  } else {
-    body
-      .poly([-10, 2, -7, -21, 7, -21, 10, 2])
-      .fill({ color: 0x8f2934 })
-      .stroke({ width: 1.5, color: 0xd66464 });
-    body.circle(0, -27, 6.8).fill({ color: 0xe8d9c5 });
-  }
-
-  const barW = isBoss ? 52 : isBrute ? 34 : 24;
-  const barY = isBoss ? -73 : isBrute ? -49 : -40;
   const hpBg = new Graphics();
-  hpBg.rect(-barW / 2, barY, barW, isBoss ? 5 : 4).fill({ color: 0x0e0d12, alpha: 0.85 });
+  hpBg
+    .rect(-barWidth / 2 - 2, barY - 2, barWidth + 4, barH + 4)
+    .fill({ color: 0x110e1c, alpha: 0.92 })
+    .rect(-barWidth / 2, barY, barWidth, barH)
+    .fill({ color: 0x241d2e, alpha: 0.95 });
 
   const hpFill = new Graphics();
-  hpFill.position.set(-barW / 2, barY);
+  hpFill.position.set(-barWidth / 2, barY);
+  const fillCol = isBoss ? palette.bossAccent : isBrute ? 0xf0923e : 0xe84d58;
   hpFill
-    .rect(0, 0, barW, isBoss ? 5 : 4)
-    .fill({ color: isBoss ? palette.bossAccent : isBrute ? 0xf08c3a : 0xe34b54 });
+    .rect(0, 0, barWidth, barH)
+    .fill({ color: fillCol })
+    .rect(0, 0, barWidth, 2)
+    .fill({ color: 0xffffff, alpha: 0.28 });
 
-  root.addChild(telegraphRing, body, hpBg, hpFill);
-  return { root, body, telegraphRing, hpFill, kind };
-}
-
-function updateEnemyVisual(visual: EnemyVisual, enemy: EnemySnapshot): void {
-  visual.telegraphRing.visible = enemy.state === 'telegraph';
-  if (visual.telegraphRing.visible) {
-    visual.telegraphRing.alpha = 0.5 + enemy.telegraphProgress * 0.5;
-  }
-  if (enemy.hitFlashTimer > 0) {
-    visual.body.tint = 0xffc6c6;
-  } else if (enemy.kind === 'boss' && (enemy.bossPhase ?? 1) > 1) {
-    visual.body.tint = 0xffdfd1;
-  } else {
-    visual.body.tint = 0xffffff;
-  }
-  visual.hpFill.scale.x = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
-}
-
-function drawSlashes(gfx: Graphics, slashes: readonly SlashVfx[]): void {
-  gfx.clear();
-  for (const s of slashes) {
-    const alpha = Math.max(0, Math.min(1, s.ttl / s.duration));
-    if (s.kind === 'technique' || s.kind === 'artifact' || s.kind === 'boon') {
-      const expand = 1 - alpha * 0.35;
-      const pts = buildIsoWedgePoints(s.x, s.y, s.radius * expand, 0, Math.PI * 2, 24);
-      const color = s.kind === 'technique' ? 0x59f0c8 : s.kind === 'artifact' ? 0xf2c65a : 0xc77dff;
-      gfx
-        .poly(pts)
-        .fill({ color, alpha: alpha * 0.22 })
-        .stroke({ width: 3.5, color, alpha: alpha * 0.9 });
-      continue;
-    }
-
-    const pts = buildIsoWedgePoints(s.x, s.y, s.radius, s.angle, s.arc, 12);
-    const color = s.kind === 'enemy' ? 0xff4d4d : s.kind === 'combo3' ? 0xf6cf6b : 0x7df5dc;
-    gfx
-      .poly(pts)
-      .fill({ color, alpha: alpha * 0.28 })
-      .stroke({ width: s.kind === 'combo3' ? 3.5 : 2.5, color, alpha: alpha * 0.9 });
-  }
+  return { hpBg, hpFill, barWidth };
 }
 
 /**
- * Mounts a read-only PixiJS v8 isometric chamber renderer into `host`.
- * Handles React 19 StrictMode async-init cleanup safely.
+ * Mounts a read-only High-Craft Pixel Art PixiJS v8 isometric chamber renderer.
+ * Enforces strict nearest-neighbor sampling on a unified 2:1 pixel grid paired with
+ * HD-2D atmospheric spirit-lantern glow, multi-frame character animations, and
+ * dynamic Mortal / Azure Spirit Realm theming.
  */
 export function mountStage(host: HTMLElement): IsometricStage {
+  TextureStyle.defaultOptions.scaleMode = 'nearest';
+
   const app = new Application();
   let ready = false;
   let disposed = false;
+  let assets: PixelAssetBundle | null = null;
+  let vfx: PixelVfxLayer | null = null;
 
+  // Screen-space panoramic pixel sky backdrop
+  const skyLayer = new Container();
+  let skySprite: Sprite | null = null;
+  let skyTheme: RealmVisualTheme | null = null;
+
+  // World-space isometric scene layers
   const worldContainer = new Container();
-  const floorGfx = new Graphics();
-  const telegraphGfx = new Graphics();
+  const cliffLayer = new Container();
+  const floorLayer = new Container();
+  const floorGlowLayer = new Container();
   const entityLayer = new Container();
   entityLayer.sortableChildren = true;
-  const vfxGfx = new Graphics();
 
-  const playerNodes = createPlayerNodes();
-  entityLayer.addChild(playerNodes.root);
+  let baguaSprite: Sprite | null = null;
+  let baguaGlow: Sprite | null = null;
 
-  worldContainer.addChild(floorGfx, telegraphGfx, entityLayer, vfxGfx);
+  // Player display nodes
+  const playerRoot = new Container();
+  let playerAuraGlow: Sprite | null = null;
+  let playerSprite: Sprite | null = null;
 
   const enemyVisuals = new Map<number, EnemyVisual>();
-  const pillarNodes: Container[] = [];
+  const propNodes: PropAnimNode[] = [];
+
   let layoutDrawnKey = '';
-  let hadTelegraphs = false;
-  let hadSlashes = false;
   let camX = 0;
   let camY = 0;
   let shakeTick = 0;
+  let lastRenderTime = 0;
   let lastPlayerScreenPos: Vec2 = { x: host.clientWidth / 2, y: host.clientHeight / 2 };
 
-  void app
-    .init({
+  function buildStageContent(loaded: PixelAssetBundle): void {
+    assets = loaded;
+    vfx = createPixelVfxLayer(loaded);
+
+    skySprite = new Sprite(loaded.skyMortal);
+    skySprite.anchor.set(0.5);
+    skyLayer.addChild(skySprite);
+
+    playerAuraGlow = new Sprite(loaded.softGlow);
+    playerAuraGlow.anchor.set(0.5);
+    playerAuraGlow.position.set(0, -24);
+    playerAuraGlow.scale.set(1.15, 0.9);
+    playerAuraGlow.blendMode = 'add';
+    playerAuraGlow.tint = 0x59f0c8;
+    playerAuraGlow.visible = false;
+
+    playerSprite = new Sprite(getFrameTexture(loaded.entitiesSheet, 'player_idle_0'));
+    playerSprite.anchor.set(0.5, 37 / 42);
+    playerSprite.scale.set(PIXEL_UNIT);
+
+    playerRoot.addChild(playerAuraGlow, playerSprite);
+    entityLayer.addChild(playerRoot);
+
+    worldContainer.addChild(
+      cliffLayer,
+      floorLayer,
+      floorGlowLayer,
+      vfx.telegraphGfx,
+      vfx.afterimageLayer,
+      entityLayer,
+      vfx.vfxContainer,
+    );
+  }
+
+  function clearContainer(c: Container): void {
+    while (c.children.length > 0) {
+      const child = c.removeChildAt(0);
+      child.destroy({ children: true, texture: false, textureSource: false });
+    }
+  }
+
+  function rebuildCourtyard(
+    bounds: ChamberBounds,
+    theme: RealmVisualTheme,
+    palette: WorldPalette,
+  ): void {
+    if (!assets) return;
+
+    clearContainer(cliffLayer);
+    clearContainer(floorLayer);
+    clearContainer(floorGlowLayer);
+    baguaSprite = null;
+    baguaGlow = null;
+
+    for (const prop of propNodes) {
+      entityLayer.removeChild(prop.root);
+      prop.root.destroy({ children: true, texture: false, textureSource: false });
+    }
+    propNodes.length = 0;
+
+    for (const [id, visual] of enemyVisuals) {
+      entityLayer.removeChild(visual.root);
+      visual.root.destroy({ children: true, texture: false, textureSource: false });
+      enemyVisuals.delete(id);
+    }
+
+    // 1. Isometric Courtyard Floor Tiles (exact 32x16 native -> 64x32 at 2x)
+    for (let gx = bounds.minX; gx < bounds.maxX; gx += 1) {
+      for (let gy = bounds.minY; gy < bounds.maxY; gy += 1) {
+        const variant = selectTileVariant(gx, gy, bounds);
+        const tex = getFrameTexture(assets.worldSheet, `tile_${theme}_${variant}`);
+        const tile = new Sprite(tex);
+        tile.anchor.set(0.5);
+        const center = worldToIso(gx + 0.5, gy + 0.5);
+        tile.position.set(snapToPixelGrid(center.x), snapToPixelGrid(center.y));
+        tile.scale.set(PIXEL_UNIT);
+        floorLayer.addChild(tile);
+      }
+    }
+
+    // 2. 3D Stepped Floating Cliff Pedestal Edges beneath front-facing SW and SE boundaries
+    const cliffSwTex = getFrameTexture(assets.worldSheet, `cliff_${theme}_sw`);
+    const cliffSeTex = getFrameTexture(assets.worldSheet, `cliff_${theme}_se`);
+
+    // SW edge: gy === bounds.maxY (front-left sloping down-right)
+    for (let gx = bounds.minX; gx < bounds.maxX; gx += 1) {
+      const topCorner = worldToIso(gx, bounds.maxY);
+      const cliff = new Sprite(cliffSwTex);
+      cliff.anchor.set(0, 0);
+      cliff.position.set(snapToPixelGrid(topCorner.x), snapToPixelGrid(topCorner.y));
+      cliff.scale.set(PIXEL_UNIT);
+      cliffLayer.addChild(cliff);
+    }
+
+    // SE edge: gx === bounds.maxX (front-right sloping up-right)
+    for (let gy = bounds.minY; gy < bounds.maxY; gy += 1) {
+      const leftCorner = worldToIso(bounds.maxX, gy + 1);
+      const cliff = new Sprite(cliffSeTex);
+      cliff.anchor.set(0, 0);
+      cliff.position.set(snapToPixelGrid(leftCorner.x), snapToPixelGrid(leftCorner.y - 14));
+      cliff.scale.set(PIXEL_UNIT);
+      cliffLayer.addChild(cliff);
+    }
+
+    // 3. Central Bagua & Taiji Formation Medallion + Subtle Spirit Light Pool
+    baguaSprite = new Sprite(getFrameTexture(assets.worldSheet, `bagua_${theme}_0`));
+    baguaSprite.anchor.set(0.5);
+    baguaSprite.position.set(0, 0);
+    baguaSprite.scale.set(PIXEL_UNIT);
+    floorLayer.addChild(baguaSprite);
+
+    baguaGlow = new Sprite(assets.softGlow);
+    baguaGlow.anchor.set(0.5);
+    baguaGlow.position.set(0, 0);
+    baguaGlow.scale.set(3.2, 1.6);
+    baguaGlow.tint = palette.ringOuter;
+    baguaGlow.blendMode = 'add';
+    baguaGlow.alpha = 0.14;
+    floorGlowLayer.addChild(baguaGlow);
+
+    // 4. Four Carved Pagoda Corner Pillars with Hovering Spirit Orbs & Additive Glow
+    const { minX, maxX, minY, maxY } = bounds;
+    const pillarCoords: Array<[number, number]> = [
+      [minX + 0.65, minY + 0.65],
+      [maxX - 0.65, minY + 0.65],
+      [minX + 0.65, maxY - 0.65],
+      [maxX - 0.65, maxY - 0.65],
+    ];
+
+    pillarCoords.forEach(([wx, wy], idx) => {
+      const root = new Container();
+      const pos = worldToIso(wx, wy);
+      root.position.set(snapToPixelGrid(pos.x), snapToPixelGrid(pos.y));
+      root.zIndex = isoDepth(wx, wy);
+
+      const sprite = new Sprite(getFrameTexture(assets!.worldSheet, `pillar_${theme}_0`));
+      sprite.anchor.set(0.5, 53 / 60);
+      sprite.scale.set(PIXEL_UNIT);
+
+      const glow = new Sprite(assets!.softGlow);
+      glow.anchor.set(0.5);
+      glow.position.set(0, -84);
+      glow.scale.set(1.55);
+      glow.tint = palette.pillarGlow;
+      glow.blendMode = 'add';
+      glow.alpha = 0.42;
+
+      // Ground bounce light pool beneath each pagoda pillar
+      const floorPool = new Sprite(assets!.softGlow);
+      floorPool.anchor.set(0.5);
+      floorPool.position.set(snapToPixelGrid(pos.x), snapToPixelGrid(pos.y));
+      floorPool.scale.set(1.4, 0.72);
+      floorPool.tint = palette.pillarGlow;
+      floorPool.blendMode = 'add';
+      floorPool.alpha = 0.16;
+      floorGlowLayer.addChild(floorPool);
+
+      root.addChild(sprite, glow);
+      entityLayer.addChild(root);
+      propNodes.push({
+        root,
+        sprite,
+        glow,
+        prefix: `pillar_${theme}`,
+        frameCount: 3,
+        phase: idx * 0.85,
+      });
+    });
+
+    // 5. Four Mid-Edge Glowing Incense Braziers flanking the arena
+    const midX = (minX + maxX) * 0.5;
+    const midY = (minY + maxY) * 0.5;
+    const brazierCoords: Array<[number, number]> = [
+      [midX, minY + 0.55],
+      [minX + 0.55, midY],
+      [maxX - 0.55, midY],
+      [midX, maxY - 0.55],
+    ];
+    brazierCoords.forEach(([wx, wy], idx) => {
+      const root = new Container();
+      const pos = worldToIso(wx, wy);
+      root.position.set(snapToPixelGrid(pos.x), snapToPixelGrid(pos.y));
+      root.zIndex = isoDepth(wx, wy);
+
+      const sprite = new Sprite(getFrameTexture(assets!.worldSheet, `brazier_${theme}_0`));
+      sprite.anchor.set(0.5, 20 / 24);
+      sprite.scale.set(PIXEL_UNIT);
+
+      const glow = new Sprite(assets!.softGlow);
+      glow.anchor.set(0.5);
+      glow.position.set(0, -22);
+      glow.scale.set(0.95);
+      glow.tint = theme === 'mortal' ? 0xffae4d : 0x69e2ff;
+      glow.blendMode = 'add';
+      glow.alpha = 0.34;
+
+      root.addChild(sprite, glow);
+      entityLayer.addChild(root);
+      propNodes.push({
+        root,
+        sprite,
+        glow,
+        prefix: `brazier_${theme}`,
+        frameCount: 3,
+        phase: idx * 0.65 + 0.3,
+      });
+    });
+  }
+
+  function createEnemyVisual(enemy: EnemySnapshot, palette: WorldPalette): EnemyVisual {
+    const root = new Container();
+    const isBoss = enemy.kind === 'boss';
+    let halo: Sprite | null = null;
+    let auraGlow: Sprite | null = null;
+
+    if (isBoss && assets) {
+      const haloKey = enemy.bossId === 'boss-azure-tempest' ? 'halo_azure' : 'halo_stone';
+      halo = new Sprite(getFrameTexture(assets.entitiesSheet, haloKey));
+      halo.anchor.set(0.5);
+      halo.position.set(0, -76);
+      halo.scale.set(PIXEL_UNIT);
+      halo.alpha = 0.85;
+
+      auraGlow = new Sprite(assets.softGlow);
+      auraGlow.anchor.set(0.5);
+      auraGlow.position.set(0, -68);
+      auraGlow.scale.set(2.35);
+      auraGlow.tint = palette.bossAccent;
+      auraGlow.blendMode = 'add';
+      auraGlow.alpha = 0.24;
+
+      root.addChild(auraGlow, halo);
+    }
+
+    const sprite = new Sprite();
+    if (isBoss) {
+      sprite.anchor.set(0.5, 64 / 70);
+    } else if (enemy.kind === 'brute') {
+      sprite.anchor.set(0.5, 41 / 46);
+    } else {
+      sprite.anchor.set(0.5, 33 / 38);
+    }
+    sprite.scale.set(PIXEL_UNIT);
+
+    const { hpBg, hpFill, barWidth } = createPixelHealthBar(enemy.kind, palette);
+    root.addChild(sprite, hpBg, hpFill);
+
+    return { root, halo, auraGlow, sprite, hpBg, hpFill, kind: enemy.kind, barWidth };
+  }
+
+  void Promise.all([
+    app.init({
       resizeTo: host,
-      backgroundColor: 0x0d0c12,
-      antialias: true,
+      backgroundColor: 0x090b15,
+      antialias: false,
+      roundPixels: true,
       autoStart: false,
       autoDensity: true,
       resolution: Math.min(window.devicePixelRatio || 1, 2),
-    })
-    .then(() => {
-      if (disposed) {
-        app.destroy(true, true);
-        return;
-      }
-      ready = true;
-      app.canvas.style.display = 'block';
-      app.canvas.style.width = '100%';
-      app.canvas.style.height = '100%';
-      app.stage.addChild(worldContainer);
-      host.appendChild(app.canvas);
-    });
+    }),
+    loadPixelAssets(),
+  ]).then(([, loadedAssets]) => {
+    if (disposed) {
+      app.destroy({ removeView: true }, { children: true, texture: false, textureSource: false });
+      return;
+    }
+    ready = true;
+    app.canvas.style.display = 'block';
+    app.canvas.style.width = '100%';
+    app.canvas.style.height = '100%';
+    app.canvas.style.imageRendering = 'pixelated';
+
+    buildStageContent(loadedAssets);
+    app.stage.addChild(skyLayer, worldContainer);
+    host.appendChild(app.canvas);
+  });
 
   function render(snapshot: CombatSnapshot, palette: WorldPalette = DEFAULT_PALETTE): void {
-    if (disposed || !ready) {
+    if (disposed || !ready || !assets || !vfx || !playerSprite || !playerAuraGlow) {
       return;
     }
 
-    const layoutKey = `${snapshot.bounds.minX},${snapshot.bounds.maxX},${snapshot.bounds.minY},${snapshot.bounds.maxY}:${palette.floor},${palette.border},${palette.bossColor}`;
+    const dt = lastRenderTime > 0 ? Math.max(0.001, Math.min(0.05, snapshot.time - lastRenderTime)) : 1 / 60;
+    lastRenderTime = snapshot.time;
+    const theme = detectRealmTheme(palette);
+
+    // 1. Sync panoramic pixel-art sky backdrop & cover viewport cleanly
+    const viewW = app.screen.width;
+    const viewH = app.screen.height;
+    if (skySprite) {
+      if (skyTheme !== theme) {
+        skyTheme = theme;
+        skySprite.texture = theme === 'azure' ? assets.skyAzure : assets.skyMortal;
+        app.renderer.background.color = theme === 'azure' ? 0x060a18 : 0x070811;
+      }
+      const isPortrait = viewH > viewW;
+      const coverScale = isPortrait
+        ? Math.max(viewW / 240, viewH / 320)
+        : Math.max(viewW / 320, viewH / 180) * 1.04;
+      skySprite.scale.set(coverScale);
+      const baseSkyY = isPortrait ? viewH - 180 * coverScale * 0.5 : viewH * 0.5;
+      skySprite.position.set(
+        Math.round(viewW * 0.5 - camX * 0.04),
+        Math.round(baseSkyY - camY * 0.025),
+      );
+    }
+
+    // 2. Rebuild courtyard tiles, cliff skirt, pillars & braziers on world/bounds change
+    const layoutKey = `${snapshot.bounds.minX},${snapshot.bounds.maxX},${snapshot.bounds.minY},${snapshot.bounds.maxY}:${theme}:${palette.border},${palette.bossAccent}`;
     if (layoutDrawnKey !== layoutKey) {
       layoutDrawnKey = layoutKey;
-      drawCourtyardFloor(floorGfx, snapshot.bounds, palette);
-      for (const oldPillar of pillarNodes) {
-        entityLayer.removeChild(oldPillar);
-        oldPillar.destroy({ children: true });
-      }
-      pillarNodes.length = 0;
-
-      const { minX, maxX, minY, maxY } = snapshot.bounds;
-      const nextPillars = [
-        createPillar(minX + 0.6, minY + 0.6, palette),
-        createPillar(maxX - 0.6, minY + 0.6, palette),
-        createPillar(minX + 0.6, maxY - 0.6, palette),
-        createPillar(maxX - 0.6, maxY - 0.6, palette),
-      ];
-      for (const p of nextPillars) {
-        entityLayer.addChild(p);
-        pillarNodes.push(p);
-      }
-
-      for (const [id, visual] of enemyVisuals) {
-        entityLayer.removeChild(visual.root);
-        visual.root.destroy({ children: true });
-        enemyVisuals.delete(id);
-      }
+      rebuildCourtyard(snapshot.bounds, theme, palette);
     }
 
-    const activeTelegraphs = snapshot.enemies.filter((e) => e.state === 'telegraph');
-    if (activeTelegraphs.length > 0) {
-      hadTelegraphs = true;
-      telegraphGfx.clear();
-      for (const enemy of activeTelegraphs) {
-        const pts = buildIsoWedgePoints(
-          enemy.x,
-          enemy.y,
-          enemy.hitRadius,
-          enemy.targetAngle,
-          enemy.hitArc,
-          14,
-        );
-        const fillPts = buildIsoWedgePoints(
-          enemy.x,
-          enemy.y,
-          enemy.hitRadius * Math.max(0.15, enemy.telegraphProgress),
-          enemy.targetAngle,
-          enemy.hitArc,
-          14,
-        );
-        telegraphGfx
-          .poly(pts)
-          .stroke({ width: 2, color: 0xff5548, alpha: 0.75 })
-          .poly(fillPts)
-          .fill({ color: 0xff6b3d, alpha: 0.16 + enemy.telegraphProgress * 0.24 });
-      }
-    } else if (hadTelegraphs) {
-      hadTelegraphs = false;
-      telegraphGfx.clear();
+    // 3. Animate Bagua floor seal & pagoda pillar / brazier spirit flames
+    if (baguaSprite && baguaGlow) {
+      const pulseFrame = Math.floor(snapshot.time * 1.8) % 2;
+      baguaSprite.texture = getFrameTexture(assets.worldSheet, `bagua_${theme}_${pulseFrame}`);
+      baguaGlow.alpha = 0.11 + Math.sin(snapshot.time * 2.4) * 0.05;
+    }
+    for (const prop of propNodes) {
+      const f = Math.floor(snapshot.time * 5.2 + prop.phase) % prop.frameCount;
+      prop.sprite.texture = getFrameTexture(assets.worldSheet, `${prop.prefix}_${f}`);
+      prop.glow.alpha = 0.30 + Math.sin(snapshot.time * 5.6 + prop.phase * 2.1) * 0.09;
     }
 
-    // Player
+    // 4. Player Cultivator animated pixel sprite + aura + hit flash
     const playerIso = worldToIso(snapshot.player.x, snapshot.player.y);
-    const facingIso = worldToIso(snapshot.player.facingX, snapshot.player.facingY);
-    playerNodes.root.position.set(playerIso.x, playerIso.y);
-    playerNodes.root.zIndex = isoDepth(snapshot.player.x, snapshot.player.y);
-    playerNodes.aura.visible = snapshot.player.invulnTimer > 0 || snapshot.player.dashTimer > 0;
-    playerNodes.aura.alpha = snapshot.player.dashTimer > 0 ? 1 : 0.65;
-    playerNodes.body.tint = snapshot.player.hitFlashTimer > 0 ? 0xffb8b8 : 0xffffff;
-    playerNodes.sword.rotation = Math.atan2(facingIso.y, facingIso.x);
+    const playerPose = selectPlayerPose(snapshot.player, snapshot.time);
+    const playerTex = getFrameTexture(assets.entitiesSheet, playerPose.frameName);
 
-    // Enemies
+    playerRoot.position.set(snapToPixelGrid(playerIso.x), snapToPixelGrid(playerIso.y));
+    playerRoot.zIndex = isoDepth(snapshot.player.x, snapshot.player.y);
+    playerSprite.texture = playerTex;
+    playerSprite.scale.set(playerPose.flipX ? -PIXEL_UNIT : PIXEL_UNIT, PIXEL_UNIT);
+    playerSprite.tint = snapshot.player.hitFlashTimer > 0 ? 0xff9e9e : 0xffffff;
+
+    const showAura = snapshot.player.invulnTimer > 0 || snapshot.player.dashTimer > 0;
+    playerAuraGlow.visible = showAura;
+    if (showAura) {
+      playerAuraGlow.tint = theme === 'azure' ? 0x7ce8ff : 0x59f0c8;
+      playerAuraGlow.alpha = snapshot.player.dashTimer > 0 ? 0.56 : 0.34;
+    }
+
+    // 5. Enemies & World-Limit Bosses
     const activeIds = new Set<number>();
     for (const enemy of snapshot.enemies) {
       activeIds.add(enemy.id);
@@ -382,51 +480,80 @@ export function mountStage(host: HTMLElement): IsometricStage {
       if (!visual || visual.kind !== enemy.kind) {
         if (visual) {
           entityLayer.removeChild(visual.root);
-          visual.root.destroy({ children: true });
+          visual.root.destroy({ children: true, texture: false, textureSource: false });
         }
-        visual = createEnemyVisual(enemy.kind, palette);
+        visual = createEnemyVisual(enemy, palette);
         entityLayer.addChild(visual.root);
         enemyVisuals.set(enemy.id, visual);
       }
+
       const pos = worldToIso(enemy.x, enemy.y);
-      visual.root.position.set(pos.x, pos.y);
+      const pose = selectEnemyPose(enemy, snapshot.time);
+      visual.root.position.set(snapToPixelGrid(pos.x), snapToPixelGrid(pos.y));
       visual.root.zIndex = isoDepth(enemy.x, enemy.y);
-      updateEnemyVisual(visual, enemy);
+      visual.sprite.texture = getFrameTexture(assets.entitiesSheet, pose.frameName);
+      visual.sprite.scale.set(pose.flipX ? -PIXEL_UNIT : PIXEL_UNIT, PIXEL_UNIT);
+
+      if (enemy.hitFlashTimer > 0) {
+        visual.sprite.tint = 0xffa8a8;
+      } else if (enemy.state === 'telegraph') {
+        visual.sprite.tint = 0xffe4d6;
+      } else {
+        visual.sprite.tint = 0xffffff;
+      }
+
+      if (visual.halo && visual.auraGlow) {
+        const enraged = pose.enraged ?? false;
+        const haloKey =
+          pose.bossVariant === 'azure'
+            ? 'halo_azure'
+            : enraged
+              ? 'halo_stone_p2'
+              : 'halo_stone';
+        visual.halo.texture = getFrameTexture(assets.entitiesSheet, haloKey);
+        visual.halo.rotation = snapshot.time * (enraged ? 1.55 : 0.75);
+        visual.auraGlow.alpha =
+          (enraged ? 0.38 : 0.22) + Math.sin(snapshot.time * (enraged ? 8 : 3.5)) * 0.08;
+        visual.auraGlow.tint =
+          pose.bossVariant === 'azure'
+            ? 0x7ce8ff
+            : enraged
+              ? 0xff5e3a
+              : palette.bossAccent;
+      }
+
+      visual.hpFill.scale.x = Math.max(0, Math.min(1, enemy.hp / Math.max(1, enemy.maxHp)));
     }
 
     for (const [id, visual] of enemyVisuals) {
       if (!activeIds.has(id)) {
         entityLayer.removeChild(visual.root);
-        visual.root.destroy({ children: true });
+        visual.root.destroy({ children: true, texture: false, textureSource: false });
         enemyVisuals.delete(id);
       }
     }
 
-    if (snapshot.slashes.length > 0) {
-      hadSlashes = true;
-      drawSlashes(vfxGfx, snapshot.slashes);
-    } else if (hadSlashes) {
-      hadSlashes = false;
-      vfxGfx.clear();
-    }
+    // 6. Pixel-Art VFX (Telegraphs, Crescent Slashes, Qi Rings, Dash Ghosts, Particles)
+    vfx.update(snapshot, theme, palette, dt, playerTex, playerPose.flipX);
 
-    // Responsive camera follow + screen shake
-    const viewW = app.screen.width;
-    const viewH = app.screen.height;
-    const scale = Math.max(0.75, Math.min(1.25, Math.min(viewW / 760, viewH / 560)));
+    // 7. Pixel-Snapped Camera Follow & Screen Shake
+    const scale = computePixelCameraZoom(viewW, viewH);
     worldContainer.scale.set(scale);
 
     camX += (playerIso.x - camX) * 0.18;
     camY += (playerIso.y - camY) * 0.18;
 
     shakeTick += 1;
-    const shakePx = snapshot.cameraShake * 18;
-    const shakeX = Math.sin(shakeTick * 1.9) * shakePx;
-    const shakeY = Math.cos(shakeTick * 2.3) * shakePx;
+    const shakePx = snapshot.cameraShake * 16;
+    const shakeX = Math.round(Math.sin(shakeTick * 1.9) * shakePx);
+    const shakeY = Math.round(Math.cos(shakeTick * 2.3) * shakePx);
+
+    const snappedCamX = snapToPixelGrid(camX);
+    const snappedCamY = snapToPixelGrid(camY);
 
     worldContainer.position.set(
-      viewW * 0.5 - camX * scale + shakeX,
-      viewH * 0.48 - camY * scale + shakeY,
+      Math.round(viewW * 0.5 - snappedCamX * scale + shakeX),
+      Math.round(viewH * 0.49 - snappedCamY * scale + shakeY),
     );
 
     const rect = app.canvas.getBoundingClientRect();
@@ -444,11 +571,15 @@ export function mountStage(host: HTMLElement): IsometricStage {
 
   function destroy(): void {
     disposed = true;
-    pillarNodes.length = 0;
+    propNodes.length = 0;
     enemyVisuals.clear();
+    if (vfx) {
+      vfx.destroy();
+      vfx = null;
+    }
     if (ready) {
       ready = false;
-      app.destroy(true, true);
+      app.destroy({ removeView: true }, { children: true, texture: false, textureSource: false });
     }
   }
 
